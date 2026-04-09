@@ -13,13 +13,10 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 
-# ── paths ──────────────────────────────────────────────────────────────────────
-TABLES_PAK = Path(
-    r"E:\SteamLibrary\steamapps\common\KingdomComeDeliverance2\Data\Tables.pak"
-)
-LOCALIZATION_DIR = Path(
-    r"E:\SteamLibrary\steamapps\common\KingdomComeDeliverance2\Localization"
-)
+# ── paths (resolved from settings.ini at import time) ─────────────────────────
+import settings as _settings
+TABLES_PAK      = _settings.game_dir() / "Data" / "Tables.pak"
+LOCALIZATION_DIR = _settings.game_dir() / "Localization"
 
 # PAK files to skip in the Localization folder
 SKIP_PAKS = {

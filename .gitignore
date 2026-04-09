@@ -9,6 +9,7 @@ env/
 
 # App data (user-specific, not source)
 collections.json
+settings.ini
 
 # IDE
 .vscode/
@@ -19,6 +20,11 @@ collections.json
 # OS
 Thumbs.db
 .DS_Store
+
+# PyInstaller
+build/
+dist/
+*.spec
 
 # Claude Code
 .claude/

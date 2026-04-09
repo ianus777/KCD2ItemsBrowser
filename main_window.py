@@ -789,9 +789,11 @@ class MainWindow(QMainWindow):
         self._lang_combo.blockSignals(True)
         for label, pak_path in self._languages:
             self._lang_combo.addItem(label, str(pak_path))
-        # Default to English if present
+        # Default to language from settings.ini
+        import settings as _settings
+        preferred = _settings.default_language().lower()
         for i, (label, _) in enumerate(self._languages):
-            if label.lower() == "english":
+            if label.lower() == preferred:
                 self._lang_combo.setCurrentIndex(i)
                 break
         self._lang_combo.blockSignals(False)

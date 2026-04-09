@@ -14,9 +14,8 @@ from PIL import Image, ImageFile
 ImageFile.LOAD_TRUNCATED_IMAGES = True
 from PyQt6.QtGui import QImage, QPixmap
 
-ICON_PAK = Path(
-    r"E:\SteamLibrary\steamapps\common\KingdomComeDeliverance2\Data\IPL_GameData.pak"
-)
+import settings as _settings
+ICON_PAK = _settings.game_dir() / "Data" / "IPL_GameData.pak"
 ICON_PREFIX = "Libs/UI/Textures/Icons/Items/"
 
 

@@ -10,9 +10,8 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 from dataclasses import dataclass
 
-TABLES_PAK = Path(
-    r"E:\SteamLibrary\steamapps\common\KingdomComeDeliverance2\Data\Tables.pak"
-)
+import settings as _settings
+TABLES_PAK = _settings.game_dir() / "Data" / "Tables.pak"
 
 BUFF_XML_PATHS = [
     "Libs/Tables/rpg/buff.xml",

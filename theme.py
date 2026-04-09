@@ -8,25 +8,28 @@ from PyQt6.QtWidgets import QApplication
 
 
 def apply_dark_theme(app: QApplication) -> None:
+    import settings as _settings
+    c = _settings.theme_colors()
+
     app.setStyle("Fusion")
 
     p = QPalette()
 
     # ── base surfaces ──────────────────────────────────────────────────────────
-    bg          = QColor("#141414")   # window background
-    surface     = QColor("#1c1c1c")   # widget / panel background
-    surface_mid = QColor("#222222")   # group boxes, tool bars
-    surface_alt = QColor("#191919")   # alternating table row (very subtle)
-    border      = QColor("#2e2e2e")   # frame / separator
+    bg          = QColor(c["bg"])
+    surface     = QColor(c["surface"])
+    surface_mid = QColor(c["surface"]).lighter(115)
+    surface_alt = QColor(c["surface_alt"])
+    border      = QColor("#2e2e2e")
 
     # ── text ───────────────────────────────────────────────────────────────────
-    text        = QColor("#d8d8d8")   # primary text
-    text_dim    = QColor("#7a7a7a")   # disabled / placeholder
-    text_bright = QColor("#f0f0f0")   # highlighted text
+    text        = QColor(c["text"])
+    text_dim    = QColor("#7a7a7a")
+    text_bright = QColor("#f0f0f0")
 
-    # ── accent (muted steel-blue instead of vivid Qt blue) ────────────────────
-    accent      = QColor("#3a5a78")   # selection background
-    accent_hi   = QColor("#4a6e8f")   # hovered selection / focus
+    # ── accent ─────────────────────────────────────────────────────────────────
+    accent      = QColor(c["accent"])
+    accent_hi   = QColor(c["accent"]).lighter(120)
 
     # ── roles ──────────────────────────────────────────────────────────────────
     p.setColor(QPalette.ColorRole.Window,          bg)
