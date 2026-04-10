@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Background -->
+  <rect width="256" height="256" rx="32" fill="#1a1208"/>
+
+  <!-- Haze / glow behind sword -->
+  <radialGradient id="haze" cx="50%" cy="52%" r="42%">
+    <stop offset="0%"  stop-color="#c8860a" stop-opacity="0.45"/>
+    <stop offset="60%" stop-color="#7a4800" stop-opacity="0.18"/>
+    <stop offset="100%" stop-color="#1a1208" stop-opacity="0"/>
+  </radialGradient>
+  <ellipse cx="128" cy="134" rx="90" ry="80" fill="url(#haze)"/>
+
+  <!-- Sword blade -->
+  <linearGradient id="blade" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%"  stop-color="#b0922a"/>
+    <stop offset="50%" stop-color="#f0d870"/>
+    <stop offset="100%" stop-color="#a07820"/>
+  </linearGradient>
+  <!-- blade body -->
+  <polygon points="128,34  132,180  128,192  124,180" fill="url(#blade)"/>
+  <!-- blade fuller (central groove) -->
+  <rect x="127" y="40" width="2" height="140" fill="#f8f0a0" opacity="0.5"/>
+  <!-- blade tip -->
+  <polygon points="124,180  128,218  132,180" fill="url(#blade)"/>
+
+  <!-- Crossguard -->
+  <linearGradient id="guard" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%"  stop-color="#d4a030"/>
+    <stop offset="100%" stop-color="#7a5010"/>
+  </linearGradient>
+  <rect x="80" y="158" width="96" height="14" rx="5" fill="url(#guard)"/>
+  <!-- crossguard end caps -->
+  <ellipse cx="80"  cy="165" rx="7" ry="8" fill="#c08820"/>
+  <ellipse cx="176" cy="165" rx="7" ry="8" fill="#c08820"/>
+
+  <!-- Grip -->
+  <linearGradient id="grip" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%"  stop-color="#5a3010"/>
+    <stop offset="50%" stop-color="#7a4818"/>
+    <stop offset="100%" stop-color="#5a3010"/>
+  </linearGradient>
+  <rect x="122" y="172" width="12" height="40" rx="4" fill="url(#grip)"/>
+  <!-- grip wrapping lines -->
+  <line x1="122" y1="180" x2="134" y2="180" stroke="#3a2008" stroke-width="1.5"/>
+  <line x1="122" y1="188" x2="134" y2="188" stroke="#3a2008" stroke-width="1.5"/>
+  <line x1="122" y1="196" x2="134" y2="196" stroke="#3a2008" stroke-width="1.5"/>
+  <line x1="122" y1="204" x2="134" y2="204" stroke="#3a2008" stroke-width="1.5"/>
+
+  <!-- Pommel -->
+  <linearGradient id="pommel" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%"  stop-color="#d4a030"/>
+    <stop offset="100%" stop-color="#7a5010"/>
+  </linearGradient>
+  <ellipse cx="128" cy="218" rx="13" ry="10" fill="url(#pommel)"/>
+
+  <!-- Subtle outer border -->
+  <rect width="256" height="256" rx="32" fill="none" stroke="#6a4810" stroke-width="6"/>
+</svg>

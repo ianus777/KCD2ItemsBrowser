@@ -1,0 +1,874 @@
+"""
+Gear window — equipment loadout editor for KCD2 Items Browser.
+
+Slot definitions and layer constraints come directly from the game's
+equipment_slot.xml (Tables.pak).  Item filtering uses the Clothing
+attribute prefix so each slot's picker shows only compatible items.
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QFont, QIcon
+from PyQt6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFrame,
+    QGridLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QSplitter,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from data_loader import Item
+from icon_cache import IconCache
+from gear_manager import GearManager
+
+
+# ── slot definitions ──────────────────────────────────────────────────────────
+# Each tuple:
+#   slot_id            — matches equipment_slot.xml Name attribute
+#   display_label      — shown in the UI
+#   group              — section header
+#   allowed_item_types — set of item_type (XML element tag) values
+#   weapon_classes     — set of int Class values (empty = no class filter)
+#   clothing_includes  — Clothing attr must startswith one of these (empty = no filter)
+#   clothing_excludes  — Clothing attr must NOT startswith any of these (empty = no exclusions)
+#
+# Clothing values are prefixes; items carry e.g. Clothing="BascinetOpen01_m02"
+# so checking startswith("BascinetOpen") is sufficient.
+
+_SD = tuple  # type alias for readability
+
+SLOT_DEFS: list[_SD] = [
+    # ── HEAD ──────────────────────────────────────────────────────────────────
+    # Hood: separate item_type; layer 4 (outermost)
+    ("head_hood",        "Hood",          "HEAD",
+     {"Hood"},           set(), frozenset(), frozenset()),
+
+    # Coif (CoifCap only): padded skullcap worn under helmet
+    ("head_coif",        "Coif",          "HEAD",
+     {"Armor"},          set(), frozenset({"CoifCap"}), frozenset()),
+
+    # Padded coif: mail or padded; required by helmet
+    ("head_coif_padded", "Padded coif",   "HEAD",
+     {"Armor"},          set(), frozenset({"CoifSmall", "CoifLarge", "CoifMail"}), frozenset()),
+
+    # Cap / hat: requires head_coif_padded to be EMPTY (mutually exclusive)
+    ("head_cap",         "Cap / Hat",     "HEAD",
+     {"Armor"},          set(),
+     frozenset({"Cap", "F_Hood", "F_Bonnet", "F_CapAndWimple",
+                "F_Hat", "F_HoodOpen", "F_Veil", "F_VeilAndWimple"}),
+     frozenset()),
+
+    # Helmet: separate item_type (Helmet); requires head_coif_padded to be FILLED
+    ("head_helmet",      "Helmet",        "HEAD",
+     {"Helmet"},         set(), frozenset(), frozenset()),
+
+    # Collar: gorget / bevor worn around neck
+    ("collar",           "Collar",        "HEAD",
+     {"Armor"},          set(), frozenset({"Collar"}), frozenset()),
+
+    # ── TORSO ─────────────────────────────────────────────────────────────────
+    # Cloth: innermost torso layer (shirt, tunic, dress)
+    ("body_cloth",       "Cloth",         "TORSO",
+     {"Armor"},          set(),
+     frozenset({"TunicShort", "TunicLong", "F_SimpleDress", "F_Smock", "Habit"}),
+     frozenset()),
+
+    # Padded cloth: gambeson / pourpoint; required by chainmail, plate, sleeves
+    ("body_cloth_padded","Padded cloth",  "TORSO",
+     {"Armor"},          set(),
+     frozenset({"GambesonShort", "GambesonLong", "GambesonShortKomar", "Caftan"}),
+     frozenset()),
+
+    # Chainmail: mail hauberk (requires padded cloth)
+    ("body_chainmail",   "Chainmail",     "TORSO",
+     {"Armor"},          set(), frozenset({"MailShort", "MailLong"}), frozenset()),
+
+    # Plate / brigandine (requires padded cloth); exclude arm pieces
+    ("body_plate",       "Plate",         "TORSO",
+     {"Armor"},          set(),
+     frozenset({"Brigandine", "BrigandineAlberich", "Cuirass"}),
+     frozenset({"BrigandineArm"})),          # ← exclude arm brigandine
+
+    # Coat / cloak / waffenrock: outermost torso layer
+    ("body_coat",        "Coat / Cloak",  "TORSO",
+     {"Armor"},          set(), frozenset({"Coat", "Waffenrock"}), frozenset()),
+
+    # ── ARMS ──────────────────────────────────────────────────────────────────
+    # Arm guards: vambraces, arm brigandine (requires padded cloth)
+    ("sleeves",          "Arm guards",    "ARMS",
+     {"Armor"},          set(), frozenset({"BrigandineArm", "ArmPlate"}), frozenset()),
+
+    # ── HANDS ─────────────────────────────────────────────────────────────────
+    ("gloves",           "Gloves",        "HANDS",
+     {"Armor"},          set(), frozenset({"Gloves", "Gauntlets", "HandWrap"}), frozenset()),
+
+    # ── WAIST ─────────────────────────────────────────────────────────────────
+    # Belt and pouch are QuickSlotContainer type (not Armor)
+    ("belt",             "Belt",          "WAIST",
+     {"QuickSlotContainer"}, set(), frozenset({"Belt"}), frozenset()),
+
+    ("pouch",            "Pouch",         "WAIST",
+     {"QuickSlotContainer"}, set(), frozenset({"Pouch"}), frozenset()),
+
+    # ── LEGS ──────────────────────────────────────────────────────────────────
+    # Base trousers (hose)
+    ("leg_trousers",     "Trousers",      "LEGS",
+     {"Armor"},          set(),
+     frozenset({"HoseJoined", "HoseLoose", "HoseSeparate"}),
+     frozenset()),
+
+    # Padded / mail trousers (required by leg armor)
+    ("leg_trousers_padded", "Padded trousers", "LEGS",
+     {"Armor"},          set(), frozenset({"LegsPadded", "LegsChain"}), frozenset()),
+
+    # Leg armor: plate / brigandine for legs (requires padded trousers)
+    ("leg_armor",        "Leg armor",     "LEGS",
+     {"Armor"},          set(), frozenset({"LegsBrigandine", "LegsPlate"}), frozenset()),
+
+    # ── FEET ──────────────────────────────────────────────────────────────────
+    ("boot",             "Boots",         "FEET",
+     {"Armor"},          set(), frozenset({"BootsAnkle", "BootsKnee", "Shoes"}), frozenset()),
+
+    # Spurs: require boots to be filled
+    ("spur",             "Spurs",         "FEET",
+     {"Armor"},          set(), frozenset({"Spurs"}), frozenset()),
+
+    # ── ACCESSORIES ───────────────────────────────────────────────────────────
+    ("ring",             "Ring",          "ACCESSORIES",
+     {"Armor"},          set(), frozenset({"Ring"}), frozenset()),
+
+    ("necklace",         "Necklace",      "ACCESSORIES",
+     {"Armor"},          set(), frozenset({"Necklace"}), frozenset()),
+
+    # ── WEAPONS ───────────────────────────────────────────────────────────────
+    ("scabbard_left",    "Sword / Axe",   "WEAPONS",
+     {"MeleeWeapon"},    {1, 2, 3, 4, 5, 6, 16}, frozenset(), frozenset()),
+
+    ("weapon_dagger",    "Dagger",        "WEAPONS",
+     {"MeleeWeapon"},    {0}, frozenset(), frozenset()),
+
+    ("weapon_shield",    "Shield",        "WEAPONS",
+     {"MeleeWeapon"},    {8, 17}, frozenset(), frozenset()),
+
+    ("weapon_bow",       "Bow",           "WEAPONS",
+     {"MissileWeapon"},  {9}, frozenset(), frozenset()),
+
+    ("weapon_crossbow",  "Crossbow",      "WEAPONS",
+     {"MissileWeapon"},  {10, 14, 15}, frozenset(), frozenset()),
+
+    ("weapon_quiver",    "Quiver",        "WEAPONS",
+     {"Ammo"},           set(), frozenset(), frozenset()),
+
+    # ── QUICK SLOTS ───────────────────────────────────────────────────────────
+    ("quick_1", "Quick 1", "QUICK",
+     {"Ointment","Food","Herb","CraftingMaterial","MiscItem","AlchemyIngredient","Poison"},
+     set(), frozenset(), frozenset()),
+    ("quick_2", "Quick 2", "QUICK",
+     {"Ointment","Food","Herb","CraftingMaterial","MiscItem","AlchemyIngredient","Poison"},
+     set(), frozenset(), frozenset()),
+    ("quick_3", "Quick 3", "QUICK",
+     {"Ointment","Food","Herb","CraftingMaterial","MiscItem","AlchemyIngredient","Poison"},
+     set(), frozenset(), frozenset()),
+    ("quick_4", "Quick 4", "QUICK",
+     {"Ointment","Food","Herb","CraftingMaterial","MiscItem","AlchemyIngredient","Poison"},
+     set(), frozenset(), frozenset()),
+    ("quick_5", "Quick 5", "QUICK",
+     {"Ointment","Food","Herb","CraftingMaterial","MiscItem","AlchemyIngredient","Poison"},
+     set(), frozenset(), frozenset()),
+    ("quick_6", "Quick 6", "QUICK",
+     {"Ointment","Food","Herb","CraftingMaterial","MiscItem","AlchemyIngredient","Poison"},
+     set(), frozenset(), frozenset()),
+]
+
+# Convenience: slot_id → label for readable constraint messages
+_SLOT_LABEL: dict[str, str] = {sd[0]: sd[1] for sd in SLOT_DEFS}
+
+
+# ── equipment constraints (from equipment_slot.xml) ───────────────────────────
+# "requires_filled": this slot can only be worn when all listed slots are filled
+# "requires_empty":  this slot can only be worn when all listed slots are empty
+#
+# Source attributes: RequiresFilledSlot / RequiresEmptySlot
+SLOT_CONSTRAINTS: dict[str, dict[str, list[str]]] = {
+    "head_helmet":      {"requires_filled": ["head_coif_padded"]},
+    "head_cap":         {"requires_empty":  ["head_coif_padded"]},
+    "body_chainmail":   {"requires_filled": ["body_cloth_padded"]},
+    "body_plate":       {"requires_filled": ["body_cloth_padded"]},
+    "sleeves":          {"requires_filled": ["body_cloth_padded"]},
+    "leg_armor":        {"requires_filled": ["leg_trousers_padded"]},
+    "spur":             {"requires_filled": ["boot"]},
+}
+
+# Group → number of columns in the slot grid
+_GROUP_COLS: dict[str, int] = {
+    "HEAD":        2,
+    "TORSO":       2,
+    "ARMS":        2,
+    "HANDS":       2,
+    "WAIST":       2,
+    "LEGS":        2,
+    "FEET":        2,
+    "ACCESSORIES": 2,
+    "WEAPONS":     2,
+    "QUICK":       3,
+}
+
+_LEFT_GROUPS  = ["HEAD", "TORSO", "ARMS", "HANDS", "WAIST", "LEGS", "FEET"]
+_RIGHT_GROUPS = ["WEAPONS", "QUICK", "ACCESSORIES"]
+
+# Slot widget visual dimensions
+_SLOT_W    = 80
+_SLOT_H    = 98
+_SLOT_ICON = 58
+
+
+# ── item compatibility check ──────────────────────────────────────────────────
+
+def _item_fits_slot(item: Item, slot_def: _SD) -> bool:
+    """Return True if the item is compatible with the slot definition."""
+    _, _label, _grp, allowed_types, weapon_classes, cloth_inc, cloth_exc = slot_def
+
+    if item.item_type not in allowed_types:
+        return False
+
+    if weapon_classes:
+        try:
+            if int(item.attrs.get("Class", "-1")) not in weapon_classes:
+                return False
+        except (ValueError, TypeError):
+            return False
+
+    if cloth_inc:
+        clothing = item.attrs.get("Clothing", "")
+        if not any(clothing.startswith(p) for p in cloth_inc):
+            return False
+        if cloth_exc and any(clothing.startswith(p) for p in cloth_exc):
+            return False
+
+    return True
+
+
+# ── SlotWidget ────────────────────────────────────────────────────────────────
+
+class SlotWidget(QFrame):
+    """Single equipment slot cell — clickable, shows icon + label."""
+
+    clicked         = pyqtSignal(str)   # slot_id on left-click
+    remove_requested = pyqtSignal(str)  # slot_id on right-click → remove
+
+    def __init__(self, slot_id: str, label: str, parent=None) -> None:
+        super().__init__(parent)
+        self._slot_id    = slot_id
+        self._slot_label = label
+        self._item: Optional[Item] = None
+        self._warning: str = ""
+        self._setup_ui()
+        self._refresh_style()
+
+    def _setup_ui(self) -> None:
+        self.setFixedSize(_SLOT_W, _SLOT_H)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(4, 4, 4, 2)
+        layout.setSpacing(2)
+
+        self._icon_lbl = QLabel()
+        self._icon_lbl.setFixedSize(_SLOT_ICON, _SLOT_ICON)
+        self._icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._icon_lbl.setStyleSheet("background: #1e1e1e; border-radius: 4px;")
+        layout.addWidget(self._icon_lbl, alignment=Qt.AlignmentFlag.AlignHCenter)
+
+        self._text_lbl = QLabel(self._slot_label)
+        self._text_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._text_lbl.setWordWrap(True)
+        self._text_lbl.setMaximumWidth(_SLOT_W - 6)
+        f = QFont()
+        f.setPointSize(7)
+        self._text_lbl.setFont(f)
+        layout.addWidget(self._text_lbl)
+
+    def _refresh_style(self) -> None:
+        filled = self._item is not None
+        if self._warning:
+            border_color = "#c87800"
+            bg_color     = "#2a1800"
+        elif filled:
+            border_color = "#3a5a78"
+            bg_color     = "#1a2535"
+        else:
+            border_color = "#2e2e2e"
+            bg_color     = "#181818"
+
+        self.setStyleSheet(
+            f"SlotWidget {{ border: 1px solid {border_color}; border-radius: 4px;"
+            f" background: {bg_color}; }}"
+            f"SlotWidget:hover {{ border-color: {'#e09000' if self._warning else ('#5080aa' if filled else '#444')}; }}"
+        )
+        if self._warning:
+            self._text_lbl.setStyleSheet("color: #c87800; font-size: 7pt;")
+        elif filled:
+            self._text_lbl.setStyleSheet("color: #ccc; font-size: 7pt;")
+        else:
+            self._text_lbl.setStyleSheet("color: #555; font-size: 7pt;")
+
+    # ── public API ─────────────────────────────────────────────────────────────
+
+    def set_item(self, item: Optional[Item], pixmap) -> None:
+        self._item = item
+        self._warning = ""  # clear warning on item change; caller re-checks constraints
+        if item is None:
+            self._icon_lbl.clear()
+            self._icon_lbl.setText("+")
+            self._icon_lbl.setStyleSheet(
+                "background: #1e1e1e; border-radius: 4px; color: #333; font-size: 18pt;"
+            )
+            self._text_lbl.setText(self._slot_label)
+            self.setToolTip(f"{self._slot_label}  —  click to assign item")
+        else:
+            if pixmap:
+                self._icon_lbl.setPixmap(pixmap)
+                self._icon_lbl.setStyleSheet("background: #1e1e1e; border-radius: 4px;")
+            else:
+                self._icon_lbl.clear()
+                self._icon_lbl.setText(item.name[:2].upper())
+                self._icon_lbl.setStyleSheet(
+                    "background: #1e1e1e; border-radius: 4px; color: #aaa; font-size: 10pt;"
+                )
+            name = item.display_name or item.name
+            self._text_lbl.setText(name)
+            self.setToolTip(f"{self._slot_label}\n{name}\nRight-click to remove")
+        self._refresh_style()
+
+    def set_warning(self, message: str) -> None:
+        """Overlay a warning state (orange border) without clearing the item."""
+        self._warning = message
+        self._refresh_style()
+        if message:
+            item_name = (self._item.display_name or self._item.name) if self._item else ""
+            self.setToolTip(
+                f"⚠  {message}"
+                + (f"\n\n{self._slot_label}: {item_name}" if item_name else "")
+            )
+        else:
+            # Restore normal tooltip
+            if self._item:
+                name = self._item.display_name or self._item.name
+                self.setToolTip(f"{self._slot_label}\n{name}\nRight-click to remove")
+            else:
+                self.setToolTip(f"{self._slot_label}  —  click to assign item")
+
+    # ── interaction ────────────────────────────────────────────────────────────
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self._slot_id)
+        super().mousePressEvent(event)
+
+    def contextMenuEvent(self, event) -> None:
+        menu = QMenu(self)
+        if self._item:
+            rm_act = menu.addAction("Remove item")
+            action = menu.exec(event.globalPos())
+            if action == rm_act:
+                self.remove_requested.emit(self._slot_id)
+        else:
+            assign_act = menu.addAction("Assign item…")
+            action = menu.exec(event.globalPos())
+            if action == assign_act:
+                self.clicked.emit(self._slot_id)
+
+
+# ── ItemPickerDialog ──────────────────────────────────────────────────────────
+
+class ItemPickerDialog(QDialog):
+    """Modal dialog: pick an item from all items compatible with a given slot."""
+
+    def __init__(
+        self,
+        slot_def: _SD,
+        all_items: list[Item],
+        icons: IconCache,
+        parent=None,
+    ) -> None:
+        super().__init__(parent)
+        _, slot_label, *_ = slot_def
+        self.setWindowTitle(f"Assign item — {slot_label}")
+        self.resize(560, 500)
+
+        self._icons = icons
+        self._selected_item: Optional[Item] = None
+
+        # Pre-filter candidates using the slot compatibility function
+        self._all_candidates = [i for i in all_items if _item_fits_slot(i, slot_def)]
+        self._filtered = list(self._all_candidates)
+
+        self._setup_ui()
+        self._rebuild_list()
+
+    def _setup_ui(self) -> None:
+        layout = QVBoxLayout(self)
+
+        info = QLabel(f"<i>{len(self._all_candidates)} compatible items</i>")
+        info.setStyleSheet("color: #888;")
+        layout.addWidget(info)
+
+        self._search = QLineEdit()
+        self._search.setPlaceholderText("Search by name, internal name or Id…")
+        self._search.setClearButtonEnabled(True)
+        self._search.textChanged.connect(self._on_search)
+        layout.addWidget(self._search)
+
+        self._list = QListWidget()
+        from PyQt6.QtCore import QSize
+        self._list.setIconSize(QSize(32, 32))
+        self._list.itemDoubleClicked.connect(self._accept_selection)
+        layout.addWidget(self._list)
+
+        self._count_lbl = QLabel()
+        self._count_lbl.setStyleSheet("color: #666; font-size: 8pt;")
+        layout.addWidget(self._count_lbl)
+
+        btns = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        btns.accepted.connect(self._accept_selection)
+        btns.rejected.connect(self.reject)
+        layout.addWidget(btns)
+
+    def _rebuild_list(self) -> None:
+        self._list.clear()
+        for item in self._filtered:
+            name = item.display_name or item.name
+            lw = QListWidgetItem(f"{name}   [{item.item_type}]")
+            lw.setData(Qt.ItemDataRole.UserRole, item)
+            px = self._icons.get(item.attrs.get("IconId", ""), 32)
+            if px:
+                lw.setIcon(QIcon(px))
+            self._list.addItem(lw)
+        self._count_lbl.setText(
+            f"Showing {len(self._filtered)} of {len(self._all_candidates)}"
+        )
+
+    def _on_search(self, text: str) -> None:
+        t = text.lower().strip()
+        if not t:
+            self._filtered = list(self._all_candidates)
+        else:
+            self._filtered = [
+                i for i in self._all_candidates
+                if t in i.name.lower()
+                or t in i.id.lower()
+                or t in i.display_name.lower()
+            ]
+        self._rebuild_list()
+
+    def _accept_selection(self) -> None:
+        sel = self._list.currentItem()
+        if sel:
+            self._selected_item = sel.data(Qt.ItemDataRole.UserRole)
+            self.accept()
+
+    @property
+    def selected_item(self) -> Optional[Item]:
+        return self._selected_item
+
+
+# ── GearWindow ────────────────────────────────────────────────────────────────
+
+class GearWindow(QWidget):
+    """Stand-alone equipment loadout window (non-modal, stays open)."""
+
+    gear_changed = pyqtSignal()
+
+    def __init__(
+        self,
+        gear_mgr: GearManager,
+        all_items: list[Item],
+        icons: IconCache,
+        parent=None,
+    ) -> None:
+        super().__init__(parent, Qt.WindowType.Window)
+        self.setWindowTitle("Gear")
+        self.resize(900, 680)
+
+        self._mgr           = gear_mgr
+        self._all_items     = all_items
+        self._icons         = icons
+        self._items_by_id   = {i.id: i for i in all_items}
+        self._current_gear: Optional[str] = None
+        self._slot_widgets: dict[str, SlotWidget] = {}
+        self._slot_defs:    dict[str, _SD]        = {sd[0]: sd for sd in SLOT_DEFS}
+
+        self._setup_ui()
+        self._refresh_gear_combo()
+
+    # ── construction ───────────────────────────────────────────────────────────
+
+    def _setup_ui(self) -> None:
+        root = QVBoxLayout(self)
+        root.setContentsMargins(8, 8, 8, 8)
+        root.setSpacing(6)
+
+        # Header
+        header = QHBoxLayout()
+        header.addWidget(QLabel("<b>Gear set:</b>"))
+
+        self._gear_combo = QComboBox()
+        self._gear_combo.setMinimumWidth(160)
+        self._gear_combo.currentIndexChanged.connect(self._on_gear_selected)
+        header.addWidget(self._gear_combo)
+
+        for label, slot, callback in [
+            ("+ New",   False, self._new_gear),
+            ("Rename",  False, self._rename_gear),
+            ("Delete",  False, self._delete_gear),
+        ]:
+            btn = QPushButton(label)
+            btn.setFixedWidth(58)
+            btn.clicked.connect(callback)
+            header.addWidget(btn)
+
+        header.addStretch()
+        root.addLayout(header)
+        root.addWidget(_hline())
+
+        # Slot grid area
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        root.addWidget(splitter, stretch=1)
+
+        # ── Summary tree (left pane) ──────────────────────────────────────────
+        self._tree = QTreeWidget()
+        self._tree.setHeaderHidden(True)
+        self._tree.setIndentation(14)
+        self._tree.setMinimumWidth(60)
+        self._tree.setStyleSheet("""
+            QTreeWidget {
+                background: #161616;
+                border: none;
+                font-size: 8pt;
+            }
+            QTreeWidget::item {
+                padding: 1px 2px;
+                color: #bbb;
+            }
+            QTreeWidget::item:selected {
+                background: transparent;
+                color: #bbb;
+            }
+        """)
+        splitter.addWidget(self._tree)
+
+        # ── Slot grids (centre + right panes) ────────────────────────────────
+        for groups in (_LEFT_GROUPS, _RIGHT_GROUPS):
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+            body = QWidget()
+            vbox = QVBoxLayout(body)
+            vbox.setContentsMargins(4, 4, 4, 4)
+            vbox.setSpacing(6)
+            self._build_groups(vbox, groups)
+            vbox.addStretch()
+            scroll.setWidget(body)
+            splitter.addWidget(scroll)
+
+        splitter.setSizes([160, 420, 300])
+
+        # Status / constraint bar
+        root.addWidget(_hline())
+        self._status_lbl = QLabel("No gear set selected")
+        self._status_lbl.setStyleSheet("color: #666; font-size: 8pt;")
+        self._status_lbl.setWordWrap(True)
+        root.addWidget(self._status_lbl)
+
+    def _build_groups(self, parent_layout: QVBoxLayout, groups: list[str]) -> None:
+        by_group: dict[str, list] = {}
+        for sd in SLOT_DEFS:
+            by_group.setdefault(sd[2], []).append(sd)
+
+        for grp in groups:
+            slots = by_group.get(grp, [])
+            if not slots:
+                continue
+
+            box = QGroupBox(grp.capitalize())
+            box.setStyleSheet(
+                "QGroupBox { font-size: 8pt; color: #666; border: 1px solid #2a2a2a;"
+                " border-radius: 4px; margin-top: 6px; padding-top: 4px; }"
+                "QGroupBox::title { subcontrol-origin: margin; left: 8px; }"
+            )
+            grid = QGridLayout(box)
+            grid.setContentsMargins(4, 4, 4, 4)
+            grid.setSpacing(4)
+
+            cols = _GROUP_COLS.get(grp, 2)
+            for idx, sd in enumerate(slots):
+                slot_id, label = sd[0], sd[1]
+                sw = SlotWidget(slot_id, label)
+                sw.clicked.connect(self._on_slot_clicked)
+                sw.remove_requested.connect(self._on_slot_remove)
+                self._slot_widgets[slot_id] = sw
+                grid.addWidget(sw, idx // cols, idx % cols)
+
+            parent_layout.addWidget(box)
+
+    # ── gear set management ────────────────────────────────────────────────────
+
+    def _refresh_gear_combo(self) -> None:
+        prev = self._current_gear
+        self._gear_combo.blockSignals(True)
+        self._gear_combo.clear()
+        for name in self._mgr.gear_names():
+            self._gear_combo.addItem(name, name)
+        if prev and prev in self._mgr.gear_names():
+            self._gear_combo.setCurrentIndex(self._mgr.gear_names().index(prev))
+        self._gear_combo.blockSignals(False)
+
+        if self._gear_combo.count():
+            self._load_gear(self._gear_combo.currentData())
+        else:
+            self._load_gear(None)
+
+    def _on_gear_selected(self, _: int) -> None:
+        self._load_gear(self._gear_combo.currentData())
+
+    def _load_gear(self, gear_name: Optional[str]) -> None:
+        self._current_gear = gear_name
+        for sd in SLOT_DEFS:
+            slot_id = sd[0]
+            sw = self._slot_widgets.get(slot_id)
+            if sw is None:
+                continue
+            if gear_name is None:
+                sw.set_item(None, None)
+                sw.setEnabled(False)
+            else:
+                sw.setEnabled(True)
+                item_id = self._mgr.get_slot(gear_name, slot_id)
+                item = self._items_by_id.get(item_id) if item_id else None
+                pixmap = self._icons.get(item.attrs.get("IconId", ""), _SLOT_ICON) if item else None
+                sw.set_item(item, pixmap)
+
+        self._check_constraints()
+        self._rebuild_tree()
+        self._update_status()
+
+    def _new_gear(self) -> None:
+        name, ok = QInputDialog.getText(self, "New gear set", "Name:")
+        if ok and name.strip():
+            name = name.strip()
+            if name in self._mgr.gear_names():
+                QMessageBox.warning(self, "Duplicate", f"'{name}' already exists.")
+                return
+            self._mgr.create(name)
+            self._refresh_gear_combo()
+            idx = self._mgr.gear_names().index(name)
+            self._gear_combo.setCurrentIndex(idx)
+            self.gear_changed.emit()
+
+    def _rename_gear(self) -> None:
+        if not self._current_gear:
+            return
+        new_name, ok = QInputDialog.getText(
+            self, "Rename", "New name:", text=self._current_gear
+        )
+        if ok and new_name.strip() and new_name.strip() != self._current_gear:
+            new_name = new_name.strip()
+            if new_name in self._mgr.gear_names():
+                QMessageBox.warning(self, "Duplicate", f"'{new_name}' already exists.")
+                return
+            self._mgr.rename(self._current_gear, new_name)
+            self._current_gear = new_name
+            self._refresh_gear_combo()
+            self.gear_changed.emit()
+
+    def _delete_gear(self) -> None:
+        if not self._current_gear:
+            return
+        if QMessageBox.question(
+            self, "Delete", f"Delete gear set '{self._current_gear}'?"
+        ) == QMessageBox.StandardButton.Yes:
+            self._mgr.delete(self._current_gear)
+            self._current_gear = None
+            self._refresh_gear_combo()
+            self.gear_changed.emit()
+
+    # ── slot interaction ───────────────────────────────────────────────────────
+
+    def _on_slot_clicked(self, slot_id: str) -> None:
+        if not self._current_gear:
+            QMessageBox.information(self, "No gear set", "Create a gear set first.")
+            return
+        sd = self._slot_defs.get(slot_id)
+        if sd is None:
+            return
+
+        dlg = ItemPickerDialog(sd, self._all_items, self._icons, parent=self)
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_item:
+            item = dlg.selected_item
+            self._mgr.set_slot(self._current_gear, slot_id, item.id)
+            pixmap = self._icons.get(item.attrs.get("IconId", ""), _SLOT_ICON)
+            self._slot_widgets[slot_id].set_item(item, pixmap)
+            self._check_constraints()
+            self._rebuild_tree()
+            self._update_status()
+            self.gear_changed.emit()
+
+    def _on_slot_remove(self, slot_id: str) -> None:
+        if not self._current_gear:
+            return
+        self._mgr.clear_slot(self._current_gear, slot_id)
+        self._slot_widgets[slot_id].set_item(None, None)
+        self._check_constraints()
+        self._rebuild_tree()
+        self._update_status()
+        self.gear_changed.emit()
+
+    # ── summary tree ──────────────────────────────────────────────────────────
+
+    def _rebuild_tree(self) -> None:
+        """Repopulate the left-hand summary tree with occupied slots only."""
+        self._tree.clear()
+        if not self._current_gear:
+            return
+
+        # Group slots by their group label, preserving SLOT_DEFS order
+        by_group: dict[str, list[tuple[str, str]]] = {}  # group → [(slot_label, item_name)]
+        for sd in SLOT_DEFS:
+            slot_id, slot_label, group = sd[0], sd[1], sd[2]
+            sw = self._slot_widgets.get(slot_id)
+            if sw is None or sw._item is None:
+                continue
+            item_name = sw._item.display_name or sw._item.name
+            by_group.setdefault(group, []).append((slot_label, item_name))
+
+        bold = QFont()
+        bold.setBold(True)
+        bold.setPointSize(8)
+
+        normal = QFont()
+        normal.setPointSize(8)
+
+        for group in _LEFT_GROUPS + _RIGHT_GROUPS:
+            entries = by_group.get(group, [])
+            if not entries:
+                continue
+            group_item = QTreeWidgetItem([group.capitalize()])
+            group_item.setFont(0, bold)
+            group_item.setForeground(0, self._tree.palette().color(
+                self._tree.palette().ColorRole.Mid))
+            group_item.setFlags(group_item.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+            for slot_label, item_name in entries:
+                child = QTreeWidgetItem([item_name])
+                child.setFont(0, normal)
+                child.setToolTip(0, f"{slot_label}: {item_name}")
+                group_item.addChild(child)
+            self._tree.addTopLevelItem(group_item)
+            group_item.setExpanded(True)
+
+    # ── constraint checking ────────────────────────────────────────────────────
+
+    def _check_constraints(self) -> None:
+        """
+        Evaluate all layer constraints and mark violating slots orange.
+
+        Rules (from equipment_slot.xml RequiresFilledSlot / RequiresEmptySlot):
+          requires_filled  →  slot X is filled, but prerequisite Y is empty  ⚠ on X
+          requires_empty   →  slot X is filled, but slot Y (must be empty) is also filled  ⚠ on X
+        """
+        if not self._current_gear:
+            return
+
+        # Set of slot_ids that currently have an item assigned
+        filled: set[str] = {
+            slot_id
+            for slot_id, sw in self._slot_widgets.items()
+            if sw._item is not None
+        }
+
+        violations: dict[str, str] = {}
+
+        for slot_id, constraint in SLOT_CONSTRAINTS.items():
+            if slot_id not in filled:
+                continue  # empty slot → no issue regardless of constraint
+
+            for req in constraint.get("requires_filled", []):
+                if req not in filled:
+                    req_label = _SLOT_LABEL.get(req, req)
+                    violations[slot_id] = f"Requires {req_label} to be equipped first"
+                    break
+
+            if slot_id not in violations:
+                for req in constraint.get("requires_empty", []):
+                    if req in filled:
+                        req_label = _SLOT_LABEL.get(req, req)
+                        violations[slot_id] = (
+                            f"Cannot be worn together with {req_label}"
+                        )
+                        break
+
+        # Apply warning / clear to every slot widget
+        for slot_id, sw in self._slot_widgets.items():
+            sw.set_warning(violations.get(slot_id, ""))
+
+    # ── status bar ─────────────────────────────────────────────────────────────
+
+    def _update_status(self) -> None:
+        if not self._current_gear:
+            self._status_lbl.setText("No gear set — create one with '+ New'")
+            return
+
+        filled_count = sum(
+            1 for sw in self._slot_widgets.values() if sw._item is not None
+        )
+        warn_count = sum(
+            1 for sw in self._slot_widgets.values() if sw._warning
+        )
+
+        msg = f"Gear set: {self._current_gear}  ·  {filled_count} slot(s) filled"
+        if warn_count:
+            msg += f"  ·  ⚠ {warn_count} constraint violation(s)"
+        self._status_lbl.setText(msg)
+
+    # ── public API ─────────────────────────────────────────────────────────────
+
+    def refresh_items(self, all_items: list[Item]) -> None:
+        """Call after language change; updates display names in slot labels."""
+        self._all_items   = all_items
+        self._items_by_id = {i.id: i for i in all_items}
+        self._load_gear(self._current_gear)
+
+    def select_gear(self, name: str) -> None:
+        """Switch to a named gear set (called from sidebar)."""
+        names = self._mgr.gear_names()
+        if name in names:
+            self._gear_combo.setCurrentIndex(names.index(name))
+
+
+# ── helpers ───────────────────────────────────────────────────────────────────
+
+def _hline() -> QFrame:
+    f = QFrame()
+    f.setFrameShape(QFrame.Shape.HLine)
+    f.setStyleSheet("color: #2a2a2a;")
+    return f

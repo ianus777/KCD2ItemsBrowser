@@ -143,6 +143,8 @@ def _parse_items(
     translations: dict[str, str],
 ) -> list[Item]:
     items: list[Item] = []
+    items_by_id: dict[str, Item] = {}   # for alias resolution
+    alias_attrs_list: list[tuple[str, dict]] = []  # (source_file, attrs)
     available = set(pak.namelist())
 
     for xml_path in paths:
@@ -157,6 +159,9 @@ def _parse_items(
             source = xml_path.split("/")[-1]
             for elem in item_classes:
                 attrs = dict(elem.attrib)
+                if elem.tag == "ItemAlias":
+                    alias_attrs_list.append((source, attrs))
+                    continue
                 item = Item(
                     id=attrs.get("Id", ""),
                     name=attrs.get("Name", ""),
@@ -167,8 +172,35 @@ def _parse_items(
                     attrs=attrs,
                 )
                 items.append(item)
+                if item.id:
+                    items_by_id[item.id] = item
         except Exception as exc:
             print(f"Warning: failed to parse {xml_path}: {exc}")
+
+    # Second pass: resolve ItemAlias entries against their source items.
+    # Aliases inherit the source's item_type and filtering attrs (Clothing, Class, …)
+    # but carry their own Id, Name, UIName, UIInfo, IconId, and Weight.
+    for source_file, attrs in alias_attrs_list:
+        source_id = attrs.get("SourceItemId", "")
+        source = items_by_id.get(source_id)
+        if source is None:
+            continue
+        # Start from source attrs, then let alias override its own fields
+        merged = dict(source.attrs)
+        for key in ("Id", "Name", "UIName", "UIInfo", "IconId", "Weight", "IsQuestItem"):
+            if key in attrs:
+                merged[key] = attrs[key]
+        merged["SourceItemId"] = source_id
+        item = Item(
+            id=attrs.get("Id", ""),
+            name=attrs.get("Name", ""),
+            item_type=source.item_type,
+            display_name=translations.get(attrs.get("UIName", ""), attrs.get("UIName", "")),
+            display_info=translations.get(attrs.get("UIInfo", ""), attrs.get("UIInfo", "")),
+            source_file=source_file,
+            attrs=merged,
+        )
+        items.append(item)
 
     return items
 

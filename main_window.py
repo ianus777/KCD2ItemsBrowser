@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+from pathlib import Path
 from typing import Any, List, Optional
 
 from PyQt6.QtCore import (
@@ -17,7 +18,7 @@ from PyQt6.QtCore import (
     QTimer,
     pyqtSignal,
 )
-from PyQt6.QtGui import QAction, QColor, QFont
+from PyQt6.QtGui import QAction, QColor, QFont, QIcon
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -56,6 +57,8 @@ from data_loader import (
 from collections_manager import CollectionsManager
 from icon_cache import IconCache
 from buff_loader import BuffInfo, load_buffs, format_duration, format_params
+from gear_manager import GearManager
+from gear_window import GearWindow
 
 
 # ── attribute → (label, rpg_icon_id) ─────────────────────────────────────────
@@ -648,6 +651,96 @@ class CollectionsSidebar(QWidget):
         self._refresh()
 
 
+# ── Gears sidebar ──────────────────────────────────────────────────────────────
+class GearsSidebar(QWidget):
+    """Shows a list of named gear sets; double-click opens the Gear window."""
+
+    open_gear = pyqtSignal(str)   # gear set name to open/select
+    gear_changed = pyqtSignal()
+
+    def __init__(self, mgr: GearManager, parent=None) -> None:
+        super().__init__(parent)
+        self._mgr = mgr
+        self._setup_ui()
+
+    def _setup_ui(self) -> None:
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(4, 4, 4, 4)
+
+        header = QHBoxLayout()
+        header.addWidget(QLabel("<b>Gears</b>"))
+        header.addStretch()
+        new_btn = QPushButton("+")
+        new_btn.setFixedWidth(24)
+        new_btn.setToolTip("New gear set")
+        new_btn.clicked.connect(self._new_gear)
+        header.addWidget(new_btn)
+        layout.addLayout(header)
+
+        self._list = QListWidget()
+        self._list.itemDoubleClicked.connect(self._on_double_click)
+        self._list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._list.customContextMenuRequested.connect(self._context_menu)
+        layout.addWidget(self._list)
+
+        open_btn = QPushButton("Open Gear Window")
+        open_btn.clicked.connect(self._open_selected)
+        layout.addWidget(open_btn)
+
+        self._refresh()
+
+    def _refresh(self) -> None:
+        self._list.clear()
+        for name in self._mgr.gear_names():
+            item = QListWidgetItem(name)
+            item.setData(Qt.ItemDataRole.UserRole, name)
+            self._list.addItem(item)
+
+    def _on_double_click(self, item: QListWidgetItem) -> None:
+        self.open_gear.emit(item.data(Qt.ItemDataRole.UserRole))
+
+    def _open_selected(self) -> None:
+        sel = self._list.currentItem()
+        if sel:
+            self.open_gear.emit(sel.data(Qt.ItemDataRole.UserRole))
+        else:
+            self.open_gear.emit("")   # open window without selecting
+
+    def _new_gear(self) -> None:
+        name, ok = QInputDialog.getText(self, "New gear set", "Name:")
+        if ok and name.strip():
+            self._mgr.create(name.strip())
+            self._refresh()
+            self.gear_changed.emit()
+
+    def _context_menu(self, pos) -> None:
+        item = self._list.itemAt(pos)
+        if not item:
+            return
+        name = item.data(Qt.ItemDataRole.UserRole)
+        menu = QMenu(self)
+        open_act   = menu.addAction("Open…")
+        rename_act = menu.addAction("Rename…")
+        delete_act = menu.addAction("Delete")
+        action = menu.exec(self._list.mapToGlobal(pos))
+        if action == open_act:
+            self.open_gear.emit(name)
+        elif action == rename_act:
+            new_name, ok = QInputDialog.getText(self, "Rename", "New name:", text=name)
+            if ok and new_name.strip():
+                self._mgr.rename(name, new_name.strip())
+                self._refresh()
+                self.gear_changed.emit()
+        elif action == delete_act:
+            if QMessageBox.question(self, "Delete", f"Delete gear set '{name}'?") == QMessageBox.StandardButton.Yes:
+                self._mgr.delete(name)
+                self._refresh()
+                self.gear_changed.emit()
+
+    def refresh(self) -> None:
+        self._refresh()
+
+
 # ── Main window ────────────────────────────────────────────────────────────────
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
@@ -655,12 +748,20 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("KCD2 Items Browser")
         self.resize(1400, 800)
 
+        for _icon_name in ("icon.ico", "icon.svg"):
+            _icon_path = Path(__file__).parent / _icon_name
+            if _icon_path.exists():
+                self.setWindowIcon(QIcon(str(_icon_path)))
+                break
+
         self._mgr = CollectionsManager()
+        self._gear_mgr = GearManager()
         self._icons = IconCache()
         self._buffs = load_buffs()
         self._all_items: List[Item] = []
         self._collection_filter: str = ""  # "" = no filter
         self._languages: List[tuple] = []  # (label, pak_path)
+        self._gear_window: Optional[GearWindow] = None
 
         self._setup_ui()
         self._setup_menu()
@@ -675,12 +776,28 @@ class MainWindow(QMainWindow):
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
 
-        # ── left: collections sidebar ──────────────────────────────────────────
+        # ── left: collections + gears sidebar ─────────────────────────────────
+        left_sidebar = QWidget()
+        left_sidebar.setFixedWidth(180)
+        left_vbox = QVBoxLayout(left_sidebar)
+        left_vbox.setContentsMargins(0, 0, 0, 0)
+        left_vbox.setSpacing(0)
+
         self._collections_sidebar = CollectionsSidebar(self._mgr)
-        self._collections_sidebar.setFixedWidth(180)
         self._collections_sidebar.collection_selected.connect(self._on_collection_selected)
         self._collections_sidebar.collection_changed.connect(self._on_collection_changed)
-        root_layout.addWidget(self._collections_sidebar)
+        left_vbox.addWidget(self._collections_sidebar, stretch=1)
+
+        sep_h = QFrame()
+        sep_h.setFrameShape(QFrame.Shape.HLine)
+        left_vbox.addWidget(sep_h)
+
+        self._gears_sidebar = GearsSidebar(self._gear_mgr)
+        self._gears_sidebar.open_gear.connect(self._open_gear_window)
+        self._gears_sidebar.gear_changed.connect(self._gears_sidebar.refresh)
+        left_vbox.addWidget(self._gears_sidebar, stretch=1)
+
+        root_layout.addWidget(left_sidebar)
 
         sep = QFrame()
         sep.setFrameShape(QFrame.Shape.VLine)
@@ -766,16 +883,101 @@ class MainWindow(QMainWindow):
         export_act.triggered.connect(self._export)
         file_menu.addAction(export_act)
         file_menu.addSeparator()
-        quit_act = QAction("Quit", self)
-        quit_act.setShortcut("Ctrl+Q")
-        quit_act.triggered.connect(self.close)
-        file_menu.addAction(quit_act)
+        exit_act = QAction("Exit", self)
+        exit_act.setShortcut("Ctrl+Alt+X")
+        exit_act.triggered.connect(self.close)
+        file_menu.addAction(exit_act)
 
         # Collections menu
         coll_menu = menubar.addMenu("Collections")
         new_coll_act = QAction("New collection…", self)
         new_coll_act.triggered.connect(self._collections_sidebar._new_collection)
         coll_menu.addAction(new_coll_act)
+
+        # Gear menu
+        gear_menu = menubar.addMenu("Gear")
+        open_gear_act = QAction("Open Gear Window", self)
+        open_gear_act.setShortcut("Ctrl+G")
+        open_gear_act.triggered.connect(lambda: self._open_gear_window())
+        gear_menu.addAction(open_gear_act)
+        gear_menu.addSeparator()
+        new_gear_act = QAction("New gear set…", self)
+        new_gear_act.triggered.connect(self._gears_sidebar._new_gear)
+        gear_menu.addAction(new_gear_act)
+
+        # Help menu
+        help_menu = menubar.addMenu("Help")
+        about_act = QAction("About…", self)
+        about_act.triggered.connect(self._show_about)
+        help_menu.addAction(about_act)
+
+    def _show_about(self) -> None:
+        import platform
+        import sys
+        from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QDialogButtonBox
+        from PyQt6.QtGui import QPixmap
+        from PyQt6.QtCore import Qt
+        import settings as _settings
+
+        game_dir = str(_settings.game_dir())
+        app_dir  = str(_settings._app_dir())
+
+        try:
+            import importlib.metadata
+            qt_version = importlib.metadata.version("PyQt6")
+        except Exception:
+            qt_version = "unknown"
+
+        lines = [
+            "<b>KCD2 Items Browser</b>",
+            "Version 1.1.0",
+            "",
+            f"<b>Python:</b> {sys.version.split()[0]}",
+            f"<b>PyQt6:</b> {qt_version}",
+            f"<b>Platform:</b> {platform.system()} {platform.release()} ({platform.machine()})",
+            "",
+            f"<b>App directory:</b><br>{app_dir}",
+            f"<b>Game data path:</b><br>{game_dir}",
+        ]
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle("About KCD2 Items Browser")
+        dlg.setMinimumWidth(460)
+        root = QVBoxLayout(dlg)
+        root.setSpacing(6)
+
+        # Top row: text on left, icon on right
+        top = QHBoxLayout()
+        top.setSpacing(12)
+
+        lbl = QLabel("<br>".join(lines))
+        lbl.setTextFormat(Qt.TextFormat.RichText)
+        lbl.setWordWrap(True)
+        top.addWidget(lbl, stretch=1)
+
+        icon_lbl = QLabel()
+        icon_lbl.setFixedSize(110, 110)
+        icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        for _icon_name in ("icon_image.jpeg", "icon.ico", "icon.svg"):
+            _icon_path = Path(__file__).parent / _icon_name
+            if _icon_path.exists():
+                px = QPixmap(str(_icon_path)).scaled(
+                    110, 110,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                icon_lbl.setPixmap(px)
+                break
+        top.addWidget(icon_lbl, alignment=Qt.AlignmentFlag.AlignTop)
+
+        root.addLayout(top)
+        root.addSpacing(8)
+
+        btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
+        btns.accepted.connect(dlg.accept)
+        root.addWidget(btns)
+
+        dlg.exec()
 
     # ── data loading ───────────────────────────────────────────────────────────
 
@@ -861,6 +1063,9 @@ class MainWindow(QMainWindow):
             self._model.columnCount() - 1,
         )
         self._model.dataChanged.emit(top_left, bottom_right)
+        # Refresh gear window if open (display names changed)
+        if self._gear_window and self._gear_window.isVisible():
+            self._gear_window.refresh_items(self._all_items)
         self.statusBar().showMessage(f"Language: {self._lang_combo.currentText()}", 2000)
 
     # ── filter handlers ────────────────────────────────────────────────────────
@@ -903,6 +1108,21 @@ class MainWindow(QMainWindow):
             self._apply_collection_filter()
         self._detail.refresh_collections_display()
 
+    # ── gear window ────────────────────────────────────────────────────────────
+
+    def _open_gear_window(self, gear_name: str = "") -> None:
+        """Open (or bring to front) the Gear window, optionally selecting a gear set."""
+        if self._gear_window is None or not self._gear_window.isVisible():
+            self._gear_window = GearWindow(
+                self._gear_mgr, self._all_items, self._icons, parent=self
+            )
+            self._gear_window.gear_changed.connect(self._gears_sidebar.refresh)
+        if gear_name:
+            self._gear_window.select_gear(gear_name)
+        self._gear_window.show()
+        self._gear_window.raise_()
+        self._gear_window.activateWindow()
+
     def _update_count(self) -> None:
         visible = self._proxy.rowCount()
         total = len(self._all_items)
@@ -933,14 +1153,26 @@ class MainWindow(QMainWindow):
         menu = QMenu(self)
 
         if self._mgr.collection_names():
-            add_menu = menu.addMenu("Add to collection")
+            add_coll_menu = menu.addMenu("Add to collection")
             for cname in self._mgr.collection_names():
-                act = add_menu.addAction(cname)
-                act.setData(cname)
+                act = add_coll_menu.addAction(cname)
+                act.setData(("collection", cname))
+
+        # Gear: only show when exactly one item is selected
+        if len(indexes) == 1 and self._gear_mgr.gear_names():
+            gear_menu = menu.addMenu("Assign to gear…")
+            for gname in self._gear_mgr.gear_names():
+                act = gear_menu.addAction(gname)
+                act.setData(("gear_open", gname))
 
         action = menu.exec(self._table.mapToGlobal(pos))
-        if action and action.data():
-            cname = action.data()
+        if not action or not action.data():
+            return
+
+        action_type, payload = action.data()
+
+        if action_type == "collection":
+            cname = payload
             for idx in indexes:
                 proxy_row = idx.row()
                 source_row = self._proxy.mapToSource(self._proxy.index(proxy_row, 0)).row()
@@ -949,6 +1181,10 @@ class MainWindow(QMainWindow):
                     self._mgr.add_item(cname, item.id)
             self._collections_sidebar.refresh()
             self._detail.refresh_collections_display()
+
+        elif action_type == "gear_open":
+            # Open gear window focused on chosen gear set; user then clicks a slot
+            self._open_gear_window(payload)
 
     # ── export ─────────────────────────────────────────────────────────────────
 
@@ -990,5 +1226,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"Exported {len(items)} items to {path}", 4000)
 
     def closeEvent(self, event) -> None:
+        if self._gear_window:
+            self._gear_window.close()
         self._icons.close()
         super().closeEvent(event)
