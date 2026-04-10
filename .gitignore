@@ -9,6 +9,7 @@ env/
 
 # App data (user-specific, not source)
 collections.json
+gears.json
 settings.ini
 
 # IDE
@@ -24,7 +25,7 @@ Thumbs.db
 # PyInstaller
 build/
 dist/
-*.spec
+
 
 # Claude Code
 .claude/
