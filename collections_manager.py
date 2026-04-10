@@ -30,6 +30,10 @@ class CollectionsManager:
         with open(COLLECTIONS_FILE, "w", encoding="utf-8") as f:
             json.dump(self._data, f, indent=2, ensure_ascii=False)
 
+    def save(self) -> None:
+        """Public explicit save — same as auto-save, for manual save button."""
+        self._save()
+
     # ── public API ─────────────────────────────────────────────────────────────
 
     def collection_names(self) -> List[str]:

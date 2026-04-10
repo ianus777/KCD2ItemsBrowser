@@ -166,6 +166,16 @@ See `project_gear_constraints.md` for full details on constraints.
 
 ---
 
+## UI Guidelines
+
+- **Prefer icon-only square buttons** over text buttons wherever practical (toolbars, sidebars, headers)
+- Icons are SVG-rendered via `svg_icon()` helper in `theme.py` — add new icons there as `_NAME_SVG` + `name_icon(size)` function
+- Existing icons: `save_icon`, `plus_icon`, `rename_icon`, `delete_icon`
+- Button size convention: 24×24px (sidebars), 26×26px (window headers)
+- On-click feedback: briefly swap icon for "✓" text in green (`#4c4`), restore after 1500ms via `QTimer.singleShot`
+
+---
+
 ## Build Notes
 
 - `kcd2ib.spec` bundles: `main.py`, `settings.py`, `icon.svg`, `icon.ico`

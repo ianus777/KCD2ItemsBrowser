@@ -37,6 +37,10 @@ class GearManager:
             encoding="utf-8",
         )
 
+    def save(self) -> None:
+        """Public explicit save — same as auto-save, for manual save button."""
+        self._save()
+
     # ── gear set management ────────────────────────────────────────────────────
 
     def gear_names(self) -> list[str]:

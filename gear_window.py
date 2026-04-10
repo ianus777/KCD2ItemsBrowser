@@ -10,8 +10,10 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QIcon
+from theme import save_icon, plus_icon, rename_icon, delete_icon
+from data_loader import load_translations
 from PyQt6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -178,6 +180,9 @@ SLOT_DEFS: list[_SD] = [
     ("weapon_quiver",    "Quiver",        "WEAPONS",
      {"Ammo"},           set(), frozenset(), frozenset()),
 
+    ("weapon_torch",     "Torch / Flag",  "WEAPONS",
+     {"MeleeWeapon"},    {11}, frozenset(), frozenset()),
+
     # ── QUICK SLOTS ───────────────────────────────────────────────────────────
     ("quick_1", "Quick 1", "QUICK",
      {"Ointment","Food","Herb","CraftingMaterial","MiscItem","AlchemyIngredient","Poison"},
@@ -277,10 +282,11 @@ class SlotWidget(QFrame):
 
     def __init__(self, slot_id: str, label: str, parent=None) -> None:
         super().__init__(parent)
-        self._slot_id    = slot_id
-        self._slot_label = label
+        self._slot_id       = slot_id
+        self._slot_label    = label
         self._item: Optional[Item] = None
-        self._warning: str = ""
+        self._warning: str  = ""
+        self._resolved_name: str = ""
         self._setup_ui()
         self._refresh_style()
 
@@ -333,10 +339,11 @@ class SlotWidget(QFrame):
 
     # ── public API ─────────────────────────────────────────────────────────────
 
-    def set_item(self, item: Optional[Item], pixmap) -> None:
+    def set_item(self, item: Optional[Item], pixmap, display_name: str = "") -> None:
         self._item = item
         self._warning = ""  # clear warning on item change; caller re-checks constraints
         if item is None:
+            self._resolved_name = ""
             self._icon_lbl.clear()
             self._icon_lbl.setText("+")
             self._icon_lbl.setStyleSheet(
@@ -345,6 +352,7 @@ class SlotWidget(QFrame):
             self._text_lbl.setText(self._slot_label)
             self.setToolTip(f"{self._slot_label}  —  click to assign item")
         else:
+            self._resolved_name = display_name or item.display_name or item.name
             if pixmap:
                 self._icon_lbl.setPixmap(pixmap)
                 self._icon_lbl.setStyleSheet("background: #1e1e1e; border-radius: 4px;")
@@ -354,9 +362,8 @@ class SlotWidget(QFrame):
                 self._icon_lbl.setStyleSheet(
                     "background: #1e1e1e; border-radius: 4px; color: #aaa; font-size: 10pt;"
                 )
-            name = item.display_name or item.name
-            self._text_lbl.setText(name)
-            self.setToolTip(f"{self._slot_label}\n{name}\nRight-click to remove")
+            self._text_lbl.setText(self._resolved_name)
+            self.setToolTip(f"{self._slot_label}\n{self._resolved_name}\nRight-click to remove")
         self._refresh_style()
 
     def set_warning(self, message: str) -> None:
@@ -364,16 +371,13 @@ class SlotWidget(QFrame):
         self._warning = message
         self._refresh_style()
         if message:
-            item_name = (self._item.display_name or self._item.name) if self._item else ""
             self.setToolTip(
                 f"⚠  {message}"
-                + (f"\n\n{self._slot_label}: {item_name}" if item_name else "")
+                + (f"\n\n{self._slot_label}: {self._resolved_name}" if self._resolved_name else "")
             )
         else:
-            # Restore normal tooltip
             if self._item:
-                name = self._item.display_name or self._item.name
-                self.setToolTip(f"{self._slot_label}\n{name}\nRight-click to remove")
+                self.setToolTip(f"{self._slot_label}\n{self._resolved_name}\nRight-click to remove")
             else:
                 self.setToolTip(f"{self._slot_label}  —  click to assign item")
 
@@ -408,6 +412,7 @@ class ItemPickerDialog(QDialog):
         slot_def: _SD,
         all_items: list[Item],
         icons: IconCache,
+        translations: dict[str, str] | None = None,
         parent=None,
     ) -> None:
         super().__init__(parent)
@@ -416,6 +421,7 @@ class ItemPickerDialog(QDialog):
         self.resize(560, 500)
 
         self._icons = icons
+        self._translations = translations or {}
         self._selected_item: Optional[Item] = None
 
         # Pre-filter candidates using the slot compatibility function
@@ -455,10 +461,14 @@ class ItemPickerDialog(QDialog):
         btns.rejected.connect(self.reject)
         layout.addWidget(btns)
 
+    def _resolved(self, item: Item) -> str:
+        key = item.attrs.get("UIName", "")
+        return self._translations.get(key) or item.display_name or item.name
+
     def _rebuild_list(self) -> None:
         self._list.clear()
         for item in self._filtered:
-            name = item.display_name or item.name
+            name = self._resolved(item)
             lw = QListWidgetItem(f"{name}   [{item.item_type}]")
             lw.setData(Qt.ItemDataRole.UserRole, item)
             px = self._icons.get(item.attrs.get("IconId", ""), 32)
@@ -478,7 +488,7 @@ class ItemPickerDialog(QDialog):
                 i for i in self._all_candidates
                 if t in i.name.lower()
                 or t in i.id.lower()
-                or t in i.display_name.lower()
+                or t in self._resolved(i).lower()
             ]
         self._rebuild_list()
 
@@ -505,22 +515,53 @@ class GearWindow(QWidget):
         gear_mgr: GearManager,
         all_items: list[Item],
         icons: IconCache,
+        languages: list[tuple] | None = None,
+        current_lang_idx: int = 0,
         parent=None,
     ) -> None:
         super().__init__(parent, Qt.WindowType.Window)
         self.setWindowTitle("Gear")
-        self.resize(900, 680)
+        self.resize(920, 680)
 
         self._mgr           = gear_mgr
         self._all_items     = all_items
         self._icons         = icons
         self._items_by_id   = {i.id: i for i in all_items}
+        self._languages     = languages or []
+        self._translations: dict[str, str] = {}
         self._current_gear: Optional[str] = None
         self._slot_widgets: dict[str, SlotWidget] = {}
         self._slot_defs:    dict[str, _SD]        = {sd[0]: sd for sd in SLOT_DEFS}
 
         self._setup_ui()
+        # Initialise language combo without triggering a reload (blockSignals)
+        if self._languages:
+            self._lang_combo.blockSignals(True)
+            for label, _ in self._languages:
+                self._lang_combo.addItem(label)
+            idx = max(0, min(current_lang_idx, len(self._languages) - 1))
+            self._lang_combo.setCurrentIndex(idx)
+            self._lang_combo.blockSignals(False)
+            self._load_translations_for(idx)
         self._refresh_gear_combo()
+
+    # ── language helpers ───────────────────────────────────────────────────────
+
+    def _load_translations_for(self, index: int) -> None:
+        if 0 <= index < len(self._languages):
+            _, pak_path = self._languages[index]
+            self._translations = load_translations(pak_path)
+        else:
+            self._translations = {}
+
+    def _on_lang_change(self, index: int) -> None:
+        self._load_translations_for(index)
+        self._load_gear(self._current_gear)
+
+    def _display_name(self, item: Item) -> str:
+        """Resolve item display name using the gear window's local translations."""
+        key = item.attrs.get("UIName", "")
+        return self._translations.get(key) or item.display_name or item.name
 
     # ── construction ───────────────────────────────────────────────────────────
 
@@ -538,17 +579,33 @@ class GearWindow(QWidget):
         self._gear_combo.currentIndexChanged.connect(self._on_gear_selected)
         header.addWidget(self._gear_combo)
 
-        for label, slot, callback in [
-            ("+ New",   False, self._new_gear),
-            ("Rename",  False, self._rename_gear),
-            ("Delete",  False, self._delete_gear),
+        for icon, tooltip, callback in [
+            (plus_icon(13),   "New gear set",    self._new_gear),
+            (rename_icon(13), "Rename gear set", self._rename_gear),
+            (delete_icon(13), "Delete gear set", self._delete_gear),
         ]:
-            btn = QPushButton(label)
-            btn.setFixedWidth(58)
+            btn = QPushButton()
+            btn.setIcon(icon)
+            btn.setFixedSize(26, 26)
+            btn.setToolTip(tooltip)
             btn.clicked.connect(callback)
             header.addWidget(btn)
 
         header.addStretch()
+
+        header.addWidget(QLabel("Lang:"))
+        self._lang_combo = QComboBox()
+        self._lang_combo.setMinimumWidth(90)
+        self._lang_combo.setToolTip("Display language for item names")
+        self._lang_combo.currentIndexChanged.connect(self._on_lang_change)
+        header.addWidget(self._lang_combo)
+
+        self._save_btn = QPushButton()
+        self._save_btn.setIcon(save_icon(13))
+        self._save_btn.setFixedSize(26, 26)
+        self._save_btn.setToolTip("Save gear sets now")
+        self._save_btn.clicked.connect(self._save_now)
+        header.addWidget(self._save_btn)
         root.addLayout(header)
         root.addWidget(_hline())
 
@@ -596,10 +653,17 @@ class GearWindow(QWidget):
 
         # Status / constraint bar
         root.addWidget(_hline())
+        bottom = QHBoxLayout()
         self._status_lbl = QLabel("No gear set selected")
         self._status_lbl.setStyleSheet("color: #666; font-size: 8pt;")
         self._status_lbl.setWordWrap(True)
-        root.addWidget(self._status_lbl)
+        bottom.addWidget(self._status_lbl, stretch=1)
+
+        close_btn = QPushButton("Close")
+        close_btn.setFixedWidth(70)
+        close_btn.clicked.connect(self.close)
+        bottom.addWidget(close_btn)
+        root.addLayout(bottom)
 
     def _build_groups(self, parent_layout: QVBoxLayout, groups: list[str]) -> None:
         by_group: dict[str, list] = {}
@@ -667,7 +731,7 @@ class GearWindow(QWidget):
                 item_id = self._mgr.get_slot(gear_name, slot_id)
                 item = self._items_by_id.get(item_id) if item_id else None
                 pixmap = self._icons.get(item.attrs.get("IconId", ""), _SLOT_ICON) if item else None
-                sw.set_item(item, pixmap)
+                sw.set_item(item, pixmap, self._display_name(item) if item else "")
 
         self._check_constraints()
         self._rebuild_tree()
@@ -723,12 +787,13 @@ class GearWindow(QWidget):
         if sd is None:
             return
 
-        dlg = ItemPickerDialog(sd, self._all_items, self._icons, parent=self)
+        dlg = ItemPickerDialog(sd, self._all_items, self._icons,
+                               translations=self._translations, parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_item:
             item = dlg.selected_item
             self._mgr.set_slot(self._current_gear, slot_id, item.id)
             pixmap = self._icons.get(item.attrs.get("IconId", ""), _SLOT_ICON)
-            self._slot_widgets[slot_id].set_item(item, pixmap)
+            self._slot_widgets[slot_id].set_item(item, pixmap, self._display_name(item))
             self._check_constraints()
             self._rebuild_tree()
             self._update_status()
@@ -743,6 +808,19 @@ class GearWindow(QWidget):
         self._rebuild_tree()
         self._update_status()
         self.gear_changed.emit()
+
+    # ── manual save ───────────────────────────────────────────────────────────
+
+    def _save_now(self) -> None:
+        self._mgr.save()
+        self._save_btn.setIcon(QIcon())
+        self._save_btn.setText("✓")
+        self._save_btn.setStyleSheet("color: #4c4; font-weight: bold;")
+        QTimer.singleShot(1500, lambda: (
+            self._save_btn.setText(""),
+            self._save_btn.setIcon(save_icon(13)),
+            self._save_btn.setStyleSheet(""),
+        ))
 
     # ── summary tree ──────────────────────────────────────────────────────────
 
@@ -759,7 +837,7 @@ class GearWindow(QWidget):
             sw = self._slot_widgets.get(slot_id)
             if sw is None or sw._item is None:
                 continue
-            item_name = sw._item.display_name or sw._item.name
+            item_name = sw._resolved_name or self._display_name(sw._item)
             by_group.setdefault(group, []).append((slot_label, item_name))
 
         bold = QFont()

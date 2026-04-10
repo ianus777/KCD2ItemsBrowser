@@ -50,6 +50,7 @@ from PyQt6.QtWidgets import (
     QCheckBox,
 )
 
+from theme import save_icon, plus_icon
 from data_loader import (
     Item, get_item_types, get_source_files, load_items,
     load_translations, apply_translations, discover_languages,
@@ -588,8 +589,15 @@ class CollectionsSidebar(QWidget):
         header = QHBoxLayout()
         header.addWidget(QLabel("<b>Collections</b>"))
         header.addStretch()
-        new_btn = QPushButton("+")
-        new_btn.setFixedWidth(24)
+        save_btn = QPushButton()
+        save_btn.setIcon(save_icon(14))
+        save_btn.setFixedSize(24, 24)
+        save_btn.setToolTip("Save collections now")
+        save_btn.clicked.connect(lambda: self._save_now(save_btn))
+        header.addWidget(save_btn)
+        new_btn = QPushButton()
+        new_btn.setIcon(plus_icon(12))
+        new_btn.setFixedSize(24, 24)
         new_btn.setToolTip("New collection")
         new_btn.clicked.connect(self._new_collection)
         header.addWidget(new_btn)
@@ -647,6 +655,17 @@ class CollectionsSidebar(QWidget):
                 self.collection_selected.emit("")
                 self.collection_changed.emit()
 
+    def _save_now(self, btn: QPushButton) -> None:
+        self._mgr.save()
+        btn.setIcon(QIcon())
+        btn.setText("✓")
+        btn.setStyleSheet("color: #4c4; font-weight: bold;")
+        QTimer.singleShot(1500, lambda: (
+            btn.setText(""),
+            btn.setIcon(save_icon(14)),
+            btn.setStyleSheet(""),
+        ))
+
     def refresh(self) -> None:
         self._refresh()
 
@@ -670,8 +689,15 @@ class GearsSidebar(QWidget):
         header = QHBoxLayout()
         header.addWidget(QLabel("<b>Gears</b>"))
         header.addStretch()
-        new_btn = QPushButton("+")
-        new_btn.setFixedWidth(24)
+        save_btn = QPushButton()
+        save_btn.setIcon(save_icon(14))
+        save_btn.setFixedSize(24, 24)
+        save_btn.setToolTip("Save gear sets now")
+        save_btn.clicked.connect(lambda: self._save_now(save_btn))
+        header.addWidget(save_btn)
+        new_btn = QPushButton()
+        new_btn.setIcon(plus_icon(12))
+        new_btn.setFixedSize(24, 24)
         new_btn.setToolTip("New gear set")
         new_btn.clicked.connect(self._new_gear)
         header.addWidget(new_btn)
@@ -736,6 +762,17 @@ class GearsSidebar(QWidget):
                 self._mgr.delete(name)
                 self._refresh()
                 self.gear_changed.emit()
+
+    def _save_now(self, btn: QPushButton) -> None:
+        self._mgr.save()
+        btn.setIcon(QIcon())
+        btn.setText("✓")
+        btn.setStyleSheet("color: #4c4; font-weight: bold;")
+        QTimer.singleShot(1500, lambda: (
+            btn.setText(""),
+            btn.setIcon(save_icon(14)),
+            btn.setStyleSheet(""),
+        ))
 
     def refresh(self) -> None:
         self._refresh()
@@ -1114,7 +1151,10 @@ class MainWindow(QMainWindow):
         """Open (or bring to front) the Gear window, optionally selecting a gear set."""
         if self._gear_window is None or not self._gear_window.isVisible():
             self._gear_window = GearWindow(
-                self._gear_mgr, self._all_items, self._icons, parent=self
+                self._gear_mgr, self._all_items, self._icons,
+                languages=self._languages,
+                current_lang_idx=self._lang_combo.currentIndex(),
+                parent=self,
             )
             self._gear_window.gear_changed.connect(self._gears_sidebar.refresh)
         if gear_name:
@@ -1226,6 +1266,8 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"Exported {len(items)} items to {path}", 4000)
 
     def closeEvent(self, event) -> None:
+        self._mgr.save()
+        self._gear_mgr.save()
         if self._gear_window:
             self._gear_window.close()
         self._icons.close()

@@ -1,0 +1,19 @@
+# Memory Index
+
+## Standing Instructions
+- **Always mirror memory notes to the project docs folder** at `G:\My Drive\Projects\Python\KCD2ItemsBrowser\docs\` — every time a memory file is created or updated, the matching file in `docs\` must be updated too.
+
+## UI Guidelines
+- **Prefer icon-only square buttons** over text buttons wherever practical (toolbars, sidebars, headers)
+- Icons are SVG-rendered via `svg_icon()` helper in `theme.py` — add new icons there as `_NAME_SVG` + `name_icon(size)` function
+- Existing icons: `save_icon`, `plus_icon`, `rename_icon`, `delete_icon`
+- Button size convention: 24×24px (sidebars), 26×26px (window headers)
+- On-click feedback: briefly swap icon for "✓" text in green (`#4c4`), restore after 1500ms via `QTimer.singleShot`
+
+## Notes Index
+
+- [Project overview](project_overview.md) — full architecture, file map, features, data model, build notes
+- [Session history](project_sessions.md) — what was built/changed in each session
+- [Localization system](project_localization.md) — why some languages show English text; mod PAKs override translation tables automatically
+- [GitHub repository](project_github.md) — repo URL and git identity (ianus777)
+- [Gear slot constraints](project_gear_constraints.md) — already implemented in gear_window.py; rules, location, and why
