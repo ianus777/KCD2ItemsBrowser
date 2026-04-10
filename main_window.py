@@ -48,9 +48,12 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QWidget,
     QCheckBox,
+    QGridLayout,
+    QSpinBox,
+    QTabWidget,
 )
 
-from theme import save_icon, plus_icon
+from theme import save_icon, plus_icon, copy_icon
 from data_loader import (
     Item, get_item_types, get_source_files, load_items,
     load_translations, apply_translations, discover_languages,
@@ -337,12 +340,15 @@ class DetailPanel(QWidget):
 
         layout.addStretch()
 
-        # ── bottom pane: attrs table (fills remaining height) ──────────────────
+        # ── bottom pane: tab widget ────────────────────────────────────────────
+        tabs = QTabWidget()
+        splitter.addWidget(tabs)
+
+        # ── Tab 1: All Attributes ──────────────────────────────────────────────
         attrs_wrap = QWidget()
         attrs_outer = QVBoxLayout(attrs_wrap)
         attrs_outer.setContentsMargins(8, 4, 8, 8)
         attrs_outer.setSpacing(2)
-        attrs_outer.addWidget(QLabel("<b>All Attributes</b>"))
 
         self._attrs_model = AttrsTableModel()
         self._attrs_table = QTableView()
@@ -369,9 +375,69 @@ class DetailPanel(QWidget):
         self._attrs_table.addAction(copy_action)
 
         attrs_outer.addWidget(self._attrs_table)
-        splitter.addWidget(attrs_wrap)
+        tabs.addTab(attrs_wrap, "All Attributes")
 
-        # Give the top pane ~40% and attrs table ~60% initially
+        # ── Tab 2: Commands ────────────────────────────────────────────────────
+        cmd_widget = QWidget()
+        cmd_outer = QVBoxLayout(cmd_widget)
+        cmd_outer.setContentsMargins(8, 8, 8, 8)
+        cmd_outer.setSpacing(6)
+
+        cmd_grid = QGridLayout()
+        cmd_grid.setSpacing(6)
+        cmd_grid.setColumnStretch(1, 1)   # command field stretches
+
+        _lbl_style = "font-size: 8pt; color: #aaa;"
+        _cmd_font  = QFont("Consolas", 8)
+
+        # Row 0 — Spawn one
+        lbl0 = QLabel("Spawn one")
+        lbl0.setStyleSheet(_lbl_style)
+        cmd_grid.addWidget(lbl0, 0, 0)
+        self._cmd_spawn1 = QLineEdit()
+        self._cmd_spawn1.setReadOnly(True)
+        self._cmd_spawn1.setFont(_cmd_font)
+        self._cmd_spawn1.setPlaceholderText("select an item…")
+        cmd_grid.addWidget(self._cmd_spawn1, 0, 1)
+        self._copy1_btn = QPushButton()
+        self._copy1_btn.setFixedSize(24, 24)
+        self._copy1_btn.setIcon(copy_icon(14))
+        self._copy1_btn.setToolTip("Copy to clipboard")
+        self._copy1_btn.clicked.connect(
+            lambda: self._copy_command(self._cmd_spawn1, self._copy1_btn)
+        )
+        cmd_grid.addWidget(self._copy1_btn, 0, 2)
+
+        # Row 1 — Spawn many
+        lbl1 = QLabel("Spawn many")
+        lbl1.setStyleSheet(_lbl_style)
+        cmd_grid.addWidget(lbl1, 1, 0)
+        self._cmd_spawnN = QLineEdit()
+        self._cmd_spawnN.setReadOnly(True)
+        self._cmd_spawnN.setFont(_cmd_font)
+        self._cmd_spawnN.setPlaceholderText("select an item…")
+        cmd_grid.addWidget(self._cmd_spawnN, 1, 1)
+        self._cmd_qty = QSpinBox()
+        self._cmd_qty.setRange(1, 999)
+        self._cmd_qty.setValue(10)
+        self._cmd_qty.setFixedWidth(55)
+        self._cmd_qty.setToolTip("Quantity")
+        self._cmd_qty.valueChanged.connect(self._update_commands)
+        cmd_grid.addWidget(self._cmd_qty, 1, 2)
+        self._copyN_btn = QPushButton()
+        self._copyN_btn.setFixedSize(24, 24)
+        self._copyN_btn.setIcon(copy_icon(14))
+        self._copyN_btn.setToolTip("Copy to clipboard")
+        self._copyN_btn.clicked.connect(
+            lambda: self._copy_command(self._cmd_spawnN, self._copyN_btn)
+        )
+        cmd_grid.addWidget(self._copyN_btn, 1, 3)
+
+        cmd_outer.addLayout(cmd_grid)
+        cmd_outer.addStretch()
+        tabs.addTab(cmd_widget, "Commands")
+
+        # Give the top pane ~40% and tab widget ~60% initially
         splitter.setSizes([300, 400])
 
     # ── public ─────────────────────────────────────────────────────────────────
@@ -390,6 +456,7 @@ class DetailPanel(QWidget):
             self._coll_list.clear()
             self._stats_group.setVisible(False)
             self._buff_group.setVisible(False)
+            self._update_commands()
             return
 
         # Icon
@@ -408,6 +475,7 @@ class DetailPanel(QWidget):
         self._rebuild_buff(item)
         self._refresh_collections()
         self._rebuild_attrs(item)
+        self._update_commands()
 
     def refresh_collections_display(self) -> None:
         self._refresh_collections()
@@ -505,6 +573,32 @@ class DetailPanel(QWidget):
     def _rebuild_attrs(self, item: Item) -> None:
         rows = sorted(item.attrs.items())
         self._attrs_model.set_data(rows)
+
+    # ── commands ───────────────────────────────────────────────────────────────
+
+    def _update_commands(self) -> None:
+        if self._item is None:
+            self._cmd_spawn1.setText("")
+            self._cmd_spawnN.setText("")
+            return
+        name = self._item.name
+        qty  = self._cmd_qty.value()
+        self._cmd_spawn1.setText(f"wh_cheat_additem {name}")
+        self._cmd_spawnN.setText(f"wh_cheat_additem {name} {qty}")
+
+    def _copy_command(self, field: QLineEdit, btn: QPushButton) -> None:
+        text = field.text()
+        if not text:
+            return
+        QApplication.clipboard().setText(text)
+        btn.setIcon(QIcon())
+        btn.setText("✓")
+        btn.setStyleSheet("color: #4c4; font-weight: bold;")
+        QTimer.singleShot(1500, lambda: (
+            btn.setText(""),
+            btn.setIcon(copy_icon(14)),
+            btn.setStyleSheet(""),
+        ))
 
     def _copy_attrs_selection(self) -> None:
         indexes = self._attrs_table.selectedIndexes()

@@ -62,6 +62,16 @@ _DELETE_SVG = """
 </svg>
 """
 
+_COPY_SVG = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <rect x="5" y="1" width="8" height="10" rx="1.5" fill="#5a8aaa"/>
+  <rect x="3" y="5" width="8" height="10" rx="1.5" fill="#a8cce0"/>
+  <rect x="5" y="8"  width="4" height="1"   rx="0.5" fill="#4a7a9a"/>
+  <rect x="5" y="10" width="4" height="1"   rx="0.5" fill="#4a7a9a"/>
+  <rect x="5" y="12" width="2.5" height="1" rx="0.5" fill="#4a7a9a"/>
+</svg>
+"""
+
 def save_icon(size: int = 16) -> QIcon:
     return svg_icon(_SAVE_SVG, size)
 
@@ -73,6 +83,9 @@ def rename_icon(size: int = 16) -> QIcon:
 
 def delete_icon(size: int = 16) -> QIcon:
     return svg_icon(_DELETE_SVG, size)
+
+def copy_icon(size: int = 16) -> QIcon:
+    return svg_icon(_COPY_SVG, size)
 
 
 def apply_dark_theme(app: QApplication) -> None:
