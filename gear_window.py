@@ -189,8 +189,6 @@ SLOT_DEFS: list[_SD] = [
      {"MeleeWeapon"}, {0},  frozenset(), frozenset()),
     ("weapon_torch",  "Torch/Flag", "MISC",
      {"MeleeWeapon"}, {11}, frozenset(), frozenset()),
-    ("weapon_quiver", "Quiver",     "MISC",
-     {"Ammo"}, set(), frozenset(), frozenset()),
 
     # ── QUICK SLOTS (1-4; visibility driven by pouch NumberOfQuickSlots) ─────
     ("quick_1", "Quick 1", "QUICK",
@@ -211,20 +209,9 @@ SLOT_DEFS: list[_SD] = [
 _SLOT_LABEL: dict[str, str] = {sd[0]: sd[1] for sd in SLOT_DEFS}
 
 
-# ── equipment constraints (from equipment_slot.xml) ───────────────────────────
-# "requires_filled": this slot can only be worn when all listed slots are filled
-# "requires_empty":  this slot can only be worn when all listed slots are empty
-#
-# Source attributes: RequiresFilledSlot / RequiresEmptySlot
-SLOT_CONSTRAINTS: dict[str, dict[str, list[str]]] = {
-    "head_helmet":      {"requires_filled": ["head_coif_padded"]},
-    "head_cap":         {"requires_empty":  ["head_coif_padded"]},
-    "body_chainmail":   {"requires_filled": ["body_cloth_padded"]},
-    "body_plate":       {"requires_filled": ["body_cloth_padded"]},
-    "sleeves":          {"requires_filled": ["body_cloth_padded"]},
-    "leg_armor":        {"requires_filled": ["leg_trousers_padded"]},
-    "spur":             {"requires_filled": ["boot"]},
-}
+# Armor layer constraints removed — players equip freely without warnings.
+# Weapon-pair constraints (bow→arrows, xbow→bolts) are still checked in code.
+SLOT_CONSTRAINTS: dict[str, dict[str, list[str]]] = {}
 
 # Group → number of columns in the slot grid
 _GROUP_COLS: dict[str, int] = {
@@ -233,7 +220,7 @@ _GROUP_COLS: dict[str, int] = {
     "LEGS":    2,   # 5 slots → 3 rows
     "OTHER":   2,   # 2 slots → 1 row
     "WEAPONS": 2,   # pairs: main | off  (built as dynamic row containers)
-    "MISC":    3,   # dagger | torch | quiver
+    "MISC":    2,   # dagger | torch
     "QUICK":   2,   # 2-column grid (built with dynamic show/hide)
 }
 

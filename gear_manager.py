@@ -51,6 +51,7 @@ class GearManager:
         "weapon_bow":      "weapon1_main",
         "weapon_crossbow": "weapon1_main",
         "weapon_shield":   "weapon1_off",
+        "weapon_quiver":   None,   # quiver slot removed; arrows/bolts go in off-hand
         "quick_5":         None,
         "quick_6":         None,
     }
