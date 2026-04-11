@@ -1,68 +1,69 @@
 # KCD2 Items Browser
 
-A desktop item browser for **Kingdom Come: Deliverance 2**, built with Python and PyQt6.
+A desktop app for browsing, searching, and collecting items from **Kingdom Come: Deliverance 2**.
+Reads data directly from the game's PAK files — no game modification needed.
 
-Browse, search, filter and collect all in-game items directly from the game's own data files — no third-party databases required.
+![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
+![PyQt6](https://img.shields.io/badge/UI-PyQt6-green)
+![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0-lightgrey)
 
-![Dark UI theme with item icons and stat panel]
+---
 
 ## Features
 
-- **5 000+ items** loaded directly from the game's `Tables.pak`
-- **Item icons** rendered from the game's DDS textures (BC7/DX10)
-- **16 languages** — switch instantly between any language the game ships
-- **Stats panel** with in-game RPG icons (attack, defense, charisma, noise…)
-- **Effect panel** for potions and food — shows buff icon, duration, and parameters
-- **Full attribute table** — every raw XML attribute, selectable and copyable (Ctrl+C)
-- **Search & filter** — free text, item type, source file, quest-items-only
-- **Collections** — create named lists, add items, persist to disk
-- **Export** — visible items to CSV or JSON
+- Browse all in-game items — armour, weapons, food, misc and more
+- Filter and search by name, type, language, source file, quest flag
+- View full item stats, buff effects and raw attributes
+- Generate console spawn commands (`wh_cheat_additem`)
+- Organize items into named **collections**
+- Build named **gear loadouts** with per-slot in-use toggles and live RPG stat summary
 
-## Requirements
+---
 
-- Kingdom Come: Deliverance 2 installed via Steam (default path or configurable)
-- Python 3.11+
-- PyQt6
-- Pillow
+## Download
+
+Grab the latest `kcd2ib.exe` from the [Releases](https://github.com/ianus777/KCD2ItemsBrowser/releases) page.  
+No installer needed — just place the exe anywhere and run it.
+
+---
+
+## First launch — set your game path
+
+On first run `settings.ini` is created next to the exe with default values.  
+**You must set the correct path to your KCD2 installation** — either:
+
+- Edit `settings.ini` and set `game_dir` under `[paths]`, or
+- Use **File → Settings** inside the app
+
+Default path (change if your game is installed elsewhere):
+
+```ini
+[paths]
+game_dir = E:\SteamLibrary\steamapps\common\KingdomComeDeliverance2
+```
+
+If the path is wrong the app will start but show no items.
+
+---
+
+## Running from source
 
 ```
-pip install PyQt6 pillow
-```
-
-## Running
-
-```
+pip install PyQt6 Pillow
 python main.py
 ```
 
-or double-click `run.bat` on Windows.
-
-## Game data paths
-
-The app reads directly from your KCD2 installation:
-
-| Data | File |
-|------|------|
-| Items | `Data/Tables.pak` → `Libs/Tables/item/item*.xml` |
-| Icons | `Data/IPL_GameData.pak` → `Libs/UI/Textures/Icons/` |
-| Translations | `Localization/{Language}_xml.pak` → `text_ui_items.xml` |
-
-Default Steam path: `E:\SteamLibrary\steamapps\common\KingdomComeDeliverance2`
-(edit `data_loader.py` and `icon_cache.py` to change the path)
-
-## Project structure
+## Building
 
 ```
-main.py               # entry point
-main_window.py        # PyQt6 UI
-data_loader.py        # item XML parser + language loader
-buff_loader.py        # buff/effect definitions
-icon_cache.py         # DDS → QPixmap loader
-collections_manager.py# named collections, persisted to collections.json
-theme.py              # dark Fusion palette
-run.bat               # Windows launcher
+python -m PyInstaller kcd2ib.spec
 ```
+
+Output: `dist/kcd2ib.exe` (~54 MB, single file, no installer)
+
+---
 
 ## License
 
-MIT
+[PolyForm Noncommercial License 1.0.0](LICENSE)  
+Copyright © Jozef Nižnanský
