@@ -9,6 +9,14 @@ Reads data directly from the game's PAK files — no game modification needed.
 
 ---
 
+## Screenshots
+
+![Item browser](docs/assets/kcd2ib_screeshot_1.jpg)
+
+![Gear loadout window](docs/assets/kcd2ib_screeshot_2.jpg)
+
+---
+
 ## Features
 
 - Browse all in-game items — armour, weapons, food, misc and more
