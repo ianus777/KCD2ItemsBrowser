@@ -16,6 +16,7 @@ from theme import save_icon, plus_icon, rename_icon, delete_icon
 from data_loader import load_translations
 from PyQt6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -454,9 +455,13 @@ class SlotWidget(QFrame):
     def contextMenuEvent(self, event) -> None:
         menu = QMenu(self)
         if self._item:
-            rm_act = menu.addAction("Remove item")
+            copy_act = menu.addAction("Copy ID")
+            menu.addSeparator()
+            rm_act   = menu.addAction("Remove item")
             action = menu.exec(event.globalPos())
-            if action == rm_act:
+            if action == copy_act:
+                QApplication.clipboard().setText(self._item.id)
+            elif action == rm_act:
                 self.remove_requested.emit(self._slot_id)
         else:
             assign_act = menu.addAction("Assign item…")
