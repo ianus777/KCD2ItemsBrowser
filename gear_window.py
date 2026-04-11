@@ -733,13 +733,19 @@ class GearWindow(QWidget):
         self._stats_table.setSelectionMode(
             QAbstractItemView.SelectionMode.NoSelection
         )
-        self._stats_table.horizontalHeader().setStretchLastSection(True)
-        self._stats_table.horizontalHeader().setMinimumSectionSize(5)
         self._stats_table.setAlternatingRowColors(True)
         self._stats_table.setVerticalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
-        self._stats_table.setColumnWidth(0, 78)
+        self._stats_table.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        # Col 0 (labels) sizes to content; col 1 (values) takes all remaining space
+        from PyQt6.QtWidgets import QHeaderView as _HV
+        hdr = self._stats_table.horizontalHeader()
+        hdr.setMinimumSectionSize(5)
+        hdr.setSectionResizeMode(0, _HV.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(1, _HV.ResizeMode.Stretch)
         for row, (_, label, _is_int) in enumerate(_RPG_STATS):
             lbl_item = QTableWidgetItem(label)
             lbl_item.setFont(_tf)
