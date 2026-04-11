@@ -836,6 +836,7 @@ class GearWindow(QWidget):
 
     def _build_weapon_pairs(self, parent_box: QGroupBox) -> None:
         """Build 4 weapon pair rows (main | off) inside the Weapons group box.
+        Each row uses a QGridLayout so slots align identically to other sections.
         Pairs 2-4 start hidden; _update_dynamic_slots() reveals them."""
         vbox = QVBoxLayout(parent_box)
         vbox.setContentsMargins(4, 4, 4, 4)
@@ -844,11 +845,13 @@ class GearWindow(QWidget):
 
         for i in range(1, 5):
             row_w = QWidget()
-            row_h = QHBoxLayout(row_w)
-            row_h.setContentsMargins(0, 0, 0, 0)
-            row_h.setSpacing(4)
+            row_grid = QGridLayout(row_w)   # ← grid, same as all other groups
+            row_grid.setContentsMargins(0, 0, 0, 0)
+            row_grid.setSpacing(4)
 
-            for suffix, lbl in (("_main", f"Main {i}"), ("_off", f"Off {i}")):
+            for col, (suffix, lbl) in enumerate(
+                [("_main", f"Main {i}"), ("_off", f"Off {i}")]
+            ):
                 slot_id = f"weapon{i}{suffix}"
                 sd = self._slot_defs.get(slot_id)
                 if sd is None:
@@ -858,8 +861,7 @@ class GearWindow(QWidget):
                 sw.remove_requested.connect(self._on_slot_remove)
                 sw.in_use_changed.connect(self._on_in_use_changed)
                 self._slot_widgets[slot_id] = sw
-                row_h.addWidget(sw)
-            row_h.addStretch()
+                row_grid.addWidget(sw, 0, col)
 
             self._weapon_pair_rows.append(row_w)
             vbox.addWidget(row_w)
