@@ -14,9 +14,9 @@ Reads data directly from the game's PAK files (ZIP archives). No game modificati
 - Browse all in-game items (armor, weapons, food, misc, etc.)
 - Filter/search by name, type, source file, language, quest flag
 - View full item stats + buff effects in a detail panel
+- Generate console spawn commands per item (`wh_cheat_additem`)
 - Organize items into named **collections**
-- Build named **gear loadouts** (equipment sets) with slot constraint validation
-- Export visible items to CSV
+- Build named **gear loadouts** with per-slot in-use toggles and live RPG stat summary
 
 ---
 
@@ -34,7 +34,7 @@ PAK files are ZIP archives read with `zipfile`. Paths configured in `settings.in
 
 | PAK | Contents used |
 |-----|--------------|
-| `Data/Tables.pak` | `Libs/Tables/item/item*.xml` — item definitions; `Libs/Tables/rpg/buff*.xml` — buff definitions; `Libs/Tables/item/equipment_slot.xml` — slot constraints |
+| `Data/Tables.pak` | `Libs/Tables/item/item*.xml` — item definitions; `Libs/Tables/rpg/buff*.xml` — buff definitions |
 | `Data/IPL_GameData.pak` | `Libs/UI/Textures/Icons/Items/*.dds` — item icons; `Libs/UI/Textures/Icons/Buffs/*.dds` — buff icons; `Libs/UI/Textures/Icons/RPG/*.dds` — stat icons |
 | `Localization/{Lang}_xml.pak` | `text_ui_items.xml` — item display names and descriptions |
 
@@ -55,7 +55,8 @@ Default game path: `E:\SteamLibrary\steamapps\common\KingdomComeDeliverance2`
 | `gear_manager.py` | Named loadouts persisted to `gears.json` |
 | `collections_manager.py` | Named item collections persisted to `collections.json` |
 | `settings.py` | Reads/writes `settings.ini`; single source of truth for paths + theme colors |
-| `theme.py` | Dark Fusion palette + stylesheet applied at startup |
+| `constants.py` | APP_NAME, APP_VERSION, all PAK paths and PAK-internal paths |
+| `theme.py` | Dark Fusion palette + stylesheet applied at startup; SVG icon helpers |
 | `kcd2ib.spec` | PyInstaller build spec |
 | `icon_image.jpeg` | App icon source image (knight helmet + shield + swords) |
 | `icon.ico` | Multi-size icon generated from icon_image.jpeg (16/32/48/64/128/256px) |
@@ -66,9 +67,9 @@ Default game path: `E:\SteamLibrary\steamapps\common\KingdomComeDeliverance2`
 
 | File | Contents |
 |------|---------|
-| `settings.ini` | game_dir, default_language, theme colors |
+| `settings.ini` | game_dir, default_language, gears_file, collections_file, theme colors |
 | `collections.json` | Named item collections: `{name: [item_id, ...]}` |
-| `gears.json` | Named gear sets: `{name: {slot_id: item_id}}` |
+| `gears.json` | Named gear sets v2: `{name: {slots: {slot_id: item_id}, in_use: {slot_id: bool}}}` |
 
 ---
 
@@ -91,8 +92,8 @@ Default game path: `E:\SteamLibrary\steamapps\common\KingdomComeDeliverance2`
 - Item name + type + description
 - Stats section (attack/defense/weight/price/etc.) with RPG icons
 - Buffs section (if item has buffs) with buff icons
-- Raw attributes table (all XML attrs, Ctrl+C to copy)
-- Collections membership display
+- Tab 1 "All Attributes": raw XML attrs table (Ctrl+C to copy)
+- Tab 2 "Commands": spawn-one / spawn-many console commands with copy buttons
 
 **Menu bar:**
 - File → Export visible items… (Ctrl+E), Exit (Ctrl+Alt+X)
@@ -154,15 +155,29 @@ class Item:
 
 ## Gear / Loadout System
 
-See `project_gear_constraints.md` for full details on constraints.
-
-- `GearManager` — `gears.json`, `{gear_name: {slot_id: item_id}}`
+- `GearManager` — `gears.json` v2 format: `{gear_name: {slots: {slot_id: item_id}, in_use: {slot_id: bool}}}`
+- Auto-migrates v1 flat format and renames legacy slot IDs on load
 - `GearWindow` — separate floating window, opened from menu or sidebar
-- Slots defined in `SLOT_DEFS` in `gear_window.py` (slot_id, label, group, allowed types, weapon classes, clothing includes/excludes)
-- 3-pane layout: summary tree | left slot grid | right slot grid
-- Summary tree: hierarchical view of occupied slots (Head > item name, Torso > item name, etc.), updates live
-- Constraint violations shown as orange slot borders with tooltip explanation
-- Status bar shows slot count + violation count
+
+**Slot groups** (match official KCD2 inventory layout):
+
+| Pane | Groups |
+|------|--------|
+| Left | HEAD, BODY, LEGS, OTHER |
+| Right | WEAPONS (4 dynamic main\|off pairs), MISC (Dagger, Torch/Flag), QUICK (1–4 dynamic) |
+
+**Dynamic slots:**
+- Belt's `NumberOfQuickSlots` → how many weapon pair rows are visible (1–4)
+- Pouch's `NumberOfQuickSlots` → how many quick slots are visible (1–4)
+- Off-hand picker switches to Ammo when main hand holds a bow or crossbow
+
+**Constraints:** only weapon-pair mismatches warned (bow→must have arrows, crossbow→must have bolts, ammo-without-ranged). No armor layer constraints.
+
+**Left pane:** summary tree of occupied slots + RPG stats table (7 stats summed from in-use items only)
+
+**Per-slot in-use toggle (✔/✖):** shown on each filled slot; excluded slots are dimmed in tree and omitted from stat totals
+
+**Splitter:** double-click any handle to reset the two slot panes to 50/50 width
 
 ---
 
@@ -170,7 +185,7 @@ See `project_gear_constraints.md` for full details on constraints.
 
 - **Prefer icon-only square buttons** over text buttons wherever practical (toolbars, sidebars, headers)
 - Icons are SVG-rendered via `svg_icon()` helper in `theme.py` — add new icons there as `_NAME_SVG` + `name_icon(size)` function
-- Existing icons: `save_icon`, `plus_icon`, `rename_icon`, `delete_icon`
+- Existing icons: `save_icon`, `plus_icon`, `rename_icon`, `delete_icon`, `copy_icon`
 - Button size convention: 24×24px (sidebars), 26×26px (window headers)
 - On-click feedback: briefly swap icon for "✓" text in green (`#4c4`), restore after 1500ms via `QTimer.singleShot`
 
@@ -178,7 +193,7 @@ See `project_gear_constraints.md` for full details on constraints.
 
 ## Build Notes
 
-- `kcd2ib.spec` bundles: `main.py`, `settings.py`, `icon.svg`, `icon.ico`
-- `icon.ico` generated from `icon_image.jpeg` using PyQt6 SVG renderer + Pillow
+- `kcd2ib.spec` bundles: `main.py`, `settings.py`, `icon.ico`
 - Console disabled (`console=False`), UPX compression enabled
-- Output: `dist/kcd2ib.exe`
+- Output: `dist/kcd2ib.exe` (~54 MB)
+- Built with PyInstaller 6.19.0, Python 3.14.3
