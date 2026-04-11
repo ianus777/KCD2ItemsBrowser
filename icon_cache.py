@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import zipfile
 from pathlib import Path
+from pak_reader import open_pak
 from typing import Optional
 
 from PIL import Image, ImageFile
@@ -37,7 +38,7 @@ class IconCache:
         self._loaded = True
         if not ICON_PAK.exists():
             return
-        self._pak = zipfile.ZipFile(ICON_PAK)
+        self._pak = open_pak(ICON_PAK)
         self._all_paths = set(self._pak.namelist())
         for name in self._all_paths:
             if name.startswith(ICON_PREFIX) and name.endswith(".dds"):

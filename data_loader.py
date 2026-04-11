@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import zipfile
 from pathlib import Path
+from pak_reader import open_pak
 from xml.etree import ElementTree as ET
 from dataclasses import dataclass, field
 from typing import Optional
@@ -73,7 +74,7 @@ def discover_languages() -> list[tuple[str, Path]]:
             continue
         pak_path = LOCALIZATION_DIR / filename
         try:
-            with zipfile.ZipFile(pak_path) as z:
+            with open_pak(pak_path) as z:
                 if LOC_XML_FILE in z.namelist():
                     # Derive label: "English_xml.pak" → "English"
                     label = filename.replace("_xml.pak", "").replace(".pak", "")
@@ -90,7 +91,7 @@ def load_translations(pak_path: Path) -> dict[str, str]:
     """Load key→text mapping from text_ui_items.xml inside the given PAK."""
     translations: dict[str, str] = {}
     try:
-        with zipfile.ZipFile(pak_path) as z:
+        with open_pak(pak_path) as z:
             if LOC_XML_FILE not in z.namelist():
                 return translations
             data = z.read(LOC_XML_FILE).decode("utf-8", errors="replace")
@@ -195,7 +196,7 @@ def load_items(translations: dict[str, str] | None = None) -> list[Item]:
         translations = {}
     if not TABLES_PAK.exists():
         return []
-    with zipfile.ZipFile(TABLES_PAK) as tables_pak:
+    with open_pak(TABLES_PAK) as tables_pak:
         return _parse_items(tables_pak, ITEM_XML_PATHS, translations)
 
 
