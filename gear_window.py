@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QIcon
 from theme import save_icon, plus_icon, rename_icon, delete_icon
 from data_loader import load_translations
@@ -774,6 +774,11 @@ class GearWindow(QWidget):
             splitter.addWidget(scroll)
 
         splitter.setSizes([160, 420, 300])
+        self._splitter = splitter
+
+        # Install event filter on every handle so double-click resets to 50/50
+        for i in range(1, splitter.count()):
+            splitter.handle(i).installEventFilter(self)
 
         # Status / constraint bar
         root.addWidget(_hline())
@@ -1244,6 +1249,27 @@ class GearWindow(QWidget):
         # Apply warning / clear to every slot widget
         for slot_id, sw in self._slot_widgets.items():
             sw.set_warning(violations.get(slot_id, ""))
+
+    # ── splitter reset ────────────────────────────────────────────────────────
+
+    def eventFilter(self, obj, event) -> bool:
+        """Double-click on any splitter handle → reset slot panes to 50/50."""
+        if event.type() == QEvent.Type.MouseButtonDblClick:
+            for i in range(1, self._splitter.count()):
+                if obj is self._splitter.handle(i):
+                    self._reset_slot_splitter()
+                    return True
+        return super().eventFilter(obj, event)
+
+    def _reset_slot_splitter(self) -> None:
+        """Set the two slot-view panes (armour + weapons) to equal width."""
+        sizes = self._splitter.sizes()
+        if len(sizes) < 3:
+            return
+        tree_w = sizes[0]                        # keep tree/stats pane as-is
+        slot_total = sum(sizes[1:])
+        half = slot_total // 2
+        self._splitter.setSizes([tree_w, half, slot_total - half])
 
     # ── status bar ─────────────────────────────────────────────────────────────
 
