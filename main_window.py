@@ -203,7 +203,7 @@ class ItemSortFilterProxy(QSortFilterProxyModel):
         if pattern:
             search = pattern.lower()
             haystack = " ".join([
-                item.name, item.display_name, item.item_type,
+                item.name, item.id, item.display_name, item.item_type,
                 item.display_info, item.attrs.get("Tags", ""),
             ]).lower()
             if search not in haystack:
