@@ -63,107 +63,97 @@ from gear_manager import GearManager
 _SD = tuple  # type alias for readability
 
 SLOT_DEFS: list[_SD] = [
-    # ── HEAD ──────────────────────────────────────────────────────────────────
-    # Hood: separate item_type; layer 4 (outermost)
+    # ── HEAD (diagram: Helmet, Coif, Hood, Collar, Ring, Necklace + hat/cap) ──
+    ("head_helmet",      "Helmet",        "HEAD",
+     {"Helmet"},         set(), frozenset(), frozenset()),
+
+    # Mail / padded coif — goes under a helmet; required by helmet constraint
+    ("head_coif_padded", "Coif",          "HEAD",
+     {"Armor"},          set(), frozenset({"CoifSmall", "CoifLarge", "CoifMail"}), frozenset()),
+
     ("head_hood",        "Hood",          "HEAD",
      {"Hood"},           set(), frozenset(), frozenset()),
 
-    # Coif (CoifCap only): padded skullcap worn under helmet
-    ("head_coif",        "Coif",          "HEAD",
-     {"Armor"},          set(), frozenset({"CoifCap"}), frozenset()),
-
-    # Padded coif: mail or padded; required by helmet
-    ("head_coif_padded", "Padded coif",   "HEAD",
-     {"Armor"},          set(), frozenset({"CoifSmall", "CoifLarge", "CoifMail"}), frozenset()),
-
-    # Cap / hat: requires head_coif_padded to be EMPTY (mutually exclusive)
-    ("head_cap",         "Cap / Hat",     "HEAD",
+    # Hat / cap — mutually exclusive with coif (no padded coif allowed)
+    ("head_cap",         "Hat / Cap",     "HEAD",
      {"Armor"},          set(),
      frozenset({"Cap", "F_Hood", "F_Bonnet", "F_CapAndWimple",
                 "F_Hat", "F_HoodOpen", "F_Veil", "F_VeilAndWimple"}),
      frozenset()),
 
-    # Helmet: separate item_type (Helmet); requires head_coif_padded to be FILLED
-    ("head_helmet",      "Helmet",        "HEAD",
-     {"Helmet"},         set(), frozenset(), frozenset()),
+    # Coif cap — simple padded skullcap worn under a mail coif
+    ("head_coif",        "Coif cap",      "HEAD",
+     {"Armor"},          set(), frozenset({"CoifCap"}), frozenset()),
 
-    # Collar: gorget / bevor worn around neck
     ("collar",           "Collar",        "HEAD",
      {"Armor"},          set(), frozenset({"Collar"}), frozenset()),
 
-    # ── TORSO ─────────────────────────────────────────────────────────────────
-    # Cloth: innermost torso layer (shirt, tunic, dress)
-    ("body_cloth",       "Cloth",         "TORSO",
-     {"Armor"},          set(),
-     frozenset({"TunicShort", "TunicLong", "F_SimpleDress", "F_Smock", "Habit"}),
-     frozenset()),
+    ("ring",             "Ring",          "HEAD",
+     {"Armor"},          set(), frozenset({"Ring"}), frozenset()),
 
-    # Padded cloth: gambeson / pourpoint; required by chainmail, plate, sleeves
-    ("body_cloth_padded","Padded cloth",  "TORSO",
+    ("necklace",         "Necklace",      "HEAD",
+     {"Armor"},          set(), frozenset({"Necklace"}), frozenset()),
+
+    # ── BODY (diagram: Coat, Chest plate, Chainmail, Gambeson, Sleeves, Gloves)
+    # Outermost → innermost order; shirt added as base layer
+    ("body_coat",        "Coat / Cloak",  "BODY",
+     {"Armor"},          set(), frozenset({"Coat", "Waffenrock"}), frozenset()),
+
+    # Chest plate / brigandine (requires gambeson)
+    ("body_plate",       "Chest plate",   "BODY",
+     {"Armor"},          set(),
+     frozenset({"Brigandine", "BrigandineAlberich", "Cuirass"}),
+     frozenset({"BrigandineArm"})),
+
+    # Mail hauberk (requires gambeson)
+    ("body_chainmail",   "Chainmail",     "BODY",
+     {"Armor"},          set(), frozenset({"MailShort", "MailLong"}), frozenset()),
+
+    # Gambeson / pourpoint — padded layer under chainmail / plate
+    ("body_cloth_padded","Gambeson",      "BODY",
      {"Armor"},          set(),
      frozenset({"GambesonShort", "GambesonLong", "GambesonShortKomar", "Caftan"}),
      frozenset()),
 
-    # Chainmail: mail hauberk (requires padded cloth)
-    ("body_chainmail",   "Chainmail",     "TORSO",
-     {"Armor"},          set(), frozenset({"MailShort", "MailLong"}), frozenset()),
-
-    # Plate / brigandine (requires padded cloth); exclude arm pieces
-    ("body_plate",       "Plate",         "TORSO",
+    # Shirt / tunic — innermost cloth layer
+    ("body_cloth",       "Shirt",         "BODY",
      {"Armor"},          set(),
-     frozenset({"Brigandine", "BrigandineAlberich", "Cuirass"}),
-     frozenset({"BrigandineArm"})),          # ← exclude arm brigandine
+     frozenset({"TunicShort", "TunicLong", "F_SimpleDress", "F_Smock", "Habit"}),
+     frozenset()),
 
-    # Coat / cloak / waffenrock: outermost torso layer
-    ("body_coat",        "Coat / Cloak",  "TORSO",
-     {"Armor"},          set(), frozenset({"Coat", "Waffenrock"}), frozenset()),
-
-    # ── ARMS ──────────────────────────────────────────────────────────────────
-    # Arm guards: vambraces, arm brigandine (requires padded cloth)
-    ("sleeves",          "Arm guards",    "ARMS",
+    # Arm guards / vambraces (requires gambeson)
+    ("sleeves",          "Arm guards",    "BODY",
      {"Armor"},          set(), frozenset({"BrigandineArm", "ArmPlate"}), frozenset()),
 
-    # ── HANDS ─────────────────────────────────────────────────────────────────
-    ("gloves",           "Gloves",        "HANDS",
+    ("gloves",           "Gloves",        "BODY",
      {"Armor"},          set(), frozenset({"Gloves", "Gauntlets", "HandWrap"}), frozenset()),
 
-    # ── WAIST ─────────────────────────────────────────────────────────────────
-    # Belt and pouch are QuickSlotContainer type (not Armor)
-    ("belt",             "Belt",          "WAIST",
-     {"QuickSlotContainer"}, set(), frozenset({"Belt"}), frozenset()),
-
-    ("pouch",            "Pouch",         "WAIST",
-     {"QuickSlotContainer"}, set(), frozenset({"Pouch"}), frozenset()),
-
-    # ── LEGS ──────────────────────────────────────────────────────────────────
-    # Base trousers (hose)
-    ("leg_trousers",     "Trousers",      "LEGS",
+    # ── LEGS (diagram: Hose, Cuisses, Shoes, Spurs + leg padding layer) ───────
+    ("leg_trousers",     "Hose",          "LEGS",
      {"Armor"},          set(),
      frozenset({"HoseJoined", "HoseLoose", "HoseSeparate"}),
      frozenset()),
 
-    # Padded / mail trousers (required by leg armor)
-    ("leg_trousers_padded", "Padded trousers", "LEGS",
+    # Padded / mail leg protection — required by leg plate
+    ("leg_trousers_padded", "Leg padding", "LEGS",
      {"Armor"},          set(), frozenset({"LegsPadded", "LegsChain"}), frozenset()),
 
-    # Leg armor: plate / brigandine for legs (requires padded trousers)
-    ("leg_armor",        "Leg armor",     "LEGS",
+    # Plate / brigandine for legs (diagram: Cuisses)
+    ("leg_armor",        "Cuisses",       "LEGS",
      {"Armor"},          set(), frozenset({"LegsBrigandine", "LegsPlate"}), frozenset()),
 
-    # ── FEET ──────────────────────────────────────────────────────────────────
-    ("boot",             "Boots",         "FEET",
+    ("boot",             "Boots / Shoes", "LEGS",
      {"Armor"},          set(), frozenset({"BootsAnkle", "BootsKnee", "Shoes"}), frozenset()),
 
-    # Spurs: require boots to be filled
-    ("spur",             "Spurs",         "FEET",
+    ("spur",             "Spurs",         "LEGS",
      {"Armor"},          set(), frozenset({"Spurs"}), frozenset()),
 
-    # ── ACCESSORIES ───────────────────────────────────────────────────────────
-    ("ring",             "Ring",          "ACCESSORIES",
-     {"Armor"},          set(), frozenset({"Ring"}), frozenset()),
+    # ── OTHER (diagram: Belt, Pouch) ──────────────────────────────────────────
+    ("belt",             "Belt",          "OTHER",
+     {"QuickSlotContainer"}, set(), frozenset({"Belt"}), frozenset()),
 
-    ("necklace",         "Necklace",      "ACCESSORIES",
-     {"Armor"},          set(), frozenset({"Necklace"}), frozenset()),
+    ("pouch",            "Pouch",         "OTHER",
+     {"QuickSlotContainer"}, set(), frozenset({"Pouch"}), frozenset()),
 
     # ── WEAPONS (4 pairs; pair visibility driven by belt NumberOfQuickSlots) ────
     # Main hand: one-/two-hand swords, axe, mace, sabre, hunting sword,
@@ -238,21 +228,17 @@ SLOT_CONSTRAINTS: dict[str, dict[str, list[str]]] = {
 
 # Group → number of columns in the slot grid
 _GROUP_COLS: dict[str, int] = {
-    "HEAD":        2,
-    "TORSO":       2,
-    "ARMS":        2,
-    "HANDS":       2,
-    "WAIST":       2,
-    "LEGS":        2,
-    "FEET":        2,
-    "ACCESSORIES": 2,
-    "WEAPONS":     2,   # pairs: main | off  (built as dynamic row containers)
-    "MISC":        3,   # dagger | torch | quiver
-    "QUICK":       2,   # 2-column grid (built with dynamic show/hide)
+    "HEAD":    2,   # 8 slots → 4 rows
+    "BODY":    2,   # 7 slots → 4 rows
+    "LEGS":    2,   # 5 slots → 3 rows
+    "OTHER":   2,   # 2 slots → 1 row
+    "WEAPONS": 2,   # pairs: main | off  (built as dynamic row containers)
+    "MISC":    3,   # dagger | torch | quiver
+    "QUICK":   2,   # 2-column grid (built with dynamic show/hide)
 }
 
-_LEFT_GROUPS  = ["HEAD", "TORSO", "ARMS", "HANDS", "WAIST", "LEGS", "FEET"]
-_RIGHT_GROUPS = ["WEAPONS", "MISC", "QUICK", "ACCESSORIES"]
+_LEFT_GROUPS  = ["HEAD", "BODY", "LEGS", "OTHER"]
+_RIGHT_GROUPS = ["WEAPONS", "MISC", "QUICK"]
 
 # Slot widget visual dimensions
 _SLOT_W    = 80
