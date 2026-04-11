@@ -165,29 +165,44 @@ SLOT_DEFS: list[_SD] = [
     ("necklace",         "Necklace",      "ACCESSORIES",
      {"Armor"},          set(), frozenset({"Necklace"}), frozenset()),
 
-    # ── WEAPONS ───────────────────────────────────────────────────────────────
-    ("scabbard_left",    "Sword / Axe",   "WEAPONS",
-     {"MeleeWeapon"},    {1, 2, 3, 4, 5, 6, 16}, frozenset(), frozenset()),
+    # ── WEAPONS (4 pairs; pair visibility driven by belt NumberOfQuickSlots) ────
+    # Main hand: one-/two-hand swords, axe, mace, sabre, hunting sword,
+    #            halberd/oversized, training weapon, bow, crossbow variants.
+    # Off hand default: shields — picker switches dynamically to ammo when
+    # main hand holds a ranged weapon (bow → arrows, crossbow → bolts).
+    ("weapon1_main", "Main 1", "WEAPONS",
+     {"MeleeWeapon", "MissileWeapon"}, {1, 2, 3, 4, 5, 6, 7, 9, 10, 14, 15, 16},
+     frozenset(), frozenset()),
+    ("weapon1_off",  "Off 1",  "WEAPONS",
+     {"MeleeWeapon"}, {8, 17}, frozenset(), frozenset()),
 
-    ("weapon_dagger",    "Dagger",        "WEAPONS",
-     {"MeleeWeapon"},    {0}, frozenset(), frozenset()),
+    ("weapon2_main", "Main 2", "WEAPONS",
+     {"MeleeWeapon", "MissileWeapon"}, {1, 2, 3, 4, 5, 6, 7, 9, 10, 14, 15, 16},
+     frozenset(), frozenset()),
+    ("weapon2_off",  "Off 2",  "WEAPONS",
+     {"MeleeWeapon"}, {8, 17}, frozenset(), frozenset()),
 
-    ("weapon_shield",    "Shield",        "WEAPONS",
-     {"MeleeWeapon"},    {8, 17}, frozenset(), frozenset()),
+    ("weapon3_main", "Main 3", "WEAPONS",
+     {"MeleeWeapon", "MissileWeapon"}, {1, 2, 3, 4, 5, 6, 7, 9, 10, 14, 15, 16},
+     frozenset(), frozenset()),
+    ("weapon3_off",  "Off 3",  "WEAPONS",
+     {"MeleeWeapon"}, {8, 17}, frozenset(), frozenset()),
 
-    ("weapon_bow",       "Bow",           "WEAPONS",
-     {"MissileWeapon"},  {9}, frozenset(), frozenset()),
+    ("weapon4_main", "Main 4", "WEAPONS",
+     {"MeleeWeapon", "MissileWeapon"}, {1, 2, 3, 4, 5, 6, 7, 9, 10, 14, 15, 16},
+     frozenset(), frozenset()),
+    ("weapon4_off",  "Off 4",  "WEAPONS",
+     {"MeleeWeapon"}, {8, 17}, frozenset(), frozenset()),
 
-    ("weapon_crossbow",  "Crossbow",      "WEAPONS",
-     {"MissileWeapon"},  {10, 14, 15}, frozenset(), frozenset()),
+    # ── MISC weapons ─────────────────────────────────────────────────────────
+    ("weapon_dagger", "Dagger",     "MISC",
+     {"MeleeWeapon"}, {0},  frozenset(), frozenset()),
+    ("weapon_torch",  "Torch/Flag", "MISC",
+     {"MeleeWeapon"}, {11}, frozenset(), frozenset()),
+    ("weapon_quiver", "Quiver",     "MISC",
+     {"Ammo"}, set(), frozenset(), frozenset()),
 
-    ("weapon_quiver",    "Quiver",        "WEAPONS",
-     {"Ammo"},           set(), frozenset(), frozenset()),
-
-    ("weapon_torch",     "Torch / Flag",  "WEAPONS",
-     {"MeleeWeapon"},    {11}, frozenset(), frozenset()),
-
-    # ── QUICK SLOTS ───────────────────────────────────────────────────────────
+    # ── QUICK SLOTS (1-4; visibility driven by pouch NumberOfQuickSlots) ─────
     ("quick_1", "Quick 1", "QUICK",
      {"Ointment","Food","Herb","CraftingMaterial","MiscItem","AlchemyIngredient","Poison"},
      set(), frozenset(), frozenset()),
@@ -198,12 +213,6 @@ SLOT_DEFS: list[_SD] = [
      {"Ointment","Food","Herb","CraftingMaterial","MiscItem","AlchemyIngredient","Poison"},
      set(), frozenset(), frozenset()),
     ("quick_4", "Quick 4", "QUICK",
-     {"Ointment","Food","Herb","CraftingMaterial","MiscItem","AlchemyIngredient","Poison"},
-     set(), frozenset(), frozenset()),
-    ("quick_5", "Quick 5", "QUICK",
-     {"Ointment","Food","Herb","CraftingMaterial","MiscItem","AlchemyIngredient","Poison"},
-     set(), frozenset(), frozenset()),
-    ("quick_6", "Quick 6", "QUICK",
      {"Ointment","Food","Herb","CraftingMaterial","MiscItem","AlchemyIngredient","Poison"},
      set(), frozenset(), frozenset()),
 ]
@@ -237,12 +246,13 @@ _GROUP_COLS: dict[str, int] = {
     "LEGS":        2,
     "FEET":        2,
     "ACCESSORIES": 2,
-    "WEAPONS":     2,
-    "QUICK":       3,
+    "WEAPONS":     2,   # pairs: main | off  (built as dynamic row containers)
+    "MISC":        3,   # dagger | torch | quiver
+    "QUICK":       2,   # 2-column grid (built with dynamic show/hide)
 }
 
 _LEFT_GROUPS  = ["HEAD", "TORSO", "ARMS", "HANDS", "WAIST", "LEGS", "FEET"]
-_RIGHT_GROUPS = ["WEAPONS", "QUICK", "ACCESSORIES"]
+_RIGHT_GROUPS = ["WEAPONS", "MISC", "QUICK", "ACCESSORIES"]
 
 # Slot widget visual dimensions
 _SLOT_W    = 80
@@ -583,6 +593,21 @@ class ItemPickerDialog(QDialog):
         return self._selected_item
 
 
+# ── Off-hand picker slot defs ─────────────────────────────────────────────────
+# Not in SLOT_DEFS — used only by the picker dialog, chosen dynamically
+# based on what is currently equipped in the corresponding main-hand slot.
+_OFF_SHIELD_SD: _SD = (
+    "_off_shield", "Off hand (Shield)", "WEAPONS",
+    {"MeleeWeapon"}, {8, 17}, frozenset(), frozenset(),
+)
+_OFF_AMMO_SD: _SD = (
+    # Accepts all Ammo items.  Arrows vs bolts are not yet distinguished by
+    # a known class attribute; the picker shows all ammo and the player picks.
+    "_off_ammo", "Off hand (Ammo)", "WEAPONS",
+    {"Ammo"}, set(), frozenset(), frozenset(),
+)
+
+
 # ── GearWindow ────────────────────────────────────────────────────────────────
 
 class GearWindow(QWidget):
@@ -612,6 +637,8 @@ class GearWindow(QWidget):
         self._current_gear: Optional[str] = None
         self._slot_widgets: dict[str, SlotWidget] = {}
         self._slot_defs:    dict[str, _SD]        = {sd[0]: sd for sd in SLOT_DEFS}
+        self._weapon_pair_rows:   list = []   # QWidget containers for pairs 1-4
+        self._quick_slot_widgets: list = []   # SlotWidget refs for quick_1..4
 
         self._setup_ui()
         # Initialise language combo without triggering a reload (blockSignals)
@@ -794,17 +821,30 @@ class GearWindow(QWidget):
         for sd in SLOT_DEFS:
             by_group.setdefault(sd[2], []).append(sd)
 
+        _box_style = (
+            "QGroupBox { font-size: 8pt; color: #666; border: 1px solid #2a2a2a;"
+            " border-radius: 4px; margin-top: 6px; padding-top: 4px; }"
+            "QGroupBox::title { subcontrol-origin: margin; left: 8px; }"
+        )
+
         for grp in groups:
             slots = by_group.get(grp, [])
             if not slots:
                 continue
 
             box = QGroupBox(grp.capitalize())
-            box.setStyleSheet(
-                "QGroupBox { font-size: 8pt; color: #666; border: 1px solid #2a2a2a;"
-                " border-radius: 4px; margin-top: 6px; padding-top: 4px; }"
-                "QGroupBox::title { subcontrol-origin: margin; left: 8px; }"
-            )
+            box.setStyleSheet(_box_style)
+
+            if grp == "WEAPONS":
+                self._build_weapon_pairs(box)
+                parent_layout.addWidget(box)
+                continue
+
+            if grp == "QUICK":
+                self._build_quick_slots(box)
+                parent_layout.addWidget(box)
+                continue
+
             grid = QGridLayout(box)
             grid.setContentsMargins(4, 4, 4, 4)
             grid.setSpacing(4)
@@ -820,6 +860,59 @@ class GearWindow(QWidget):
                 grid.addWidget(sw, idx // cols, idx % cols)
 
             parent_layout.addWidget(box)
+
+    def _build_weapon_pairs(self, parent_box: QGroupBox) -> None:
+        """Build 4 weapon pair rows (main | off) inside the Weapons group box.
+        Pairs 2-4 start hidden; _update_dynamic_slots() reveals them."""
+        vbox = QVBoxLayout(parent_box)
+        vbox.setContentsMargins(4, 4, 4, 4)
+        vbox.setSpacing(4)
+        self._weapon_pair_rows = []
+
+        for i in range(1, 5):
+            row_w = QWidget()
+            row_h = QHBoxLayout(row_w)
+            row_h.setContentsMargins(0, 0, 0, 0)
+            row_h.setSpacing(4)
+
+            for suffix, lbl in (("_main", f"Main {i}"), ("_off", f"Off {i}")):
+                slot_id = f"weapon{i}{suffix}"
+                sd = self._slot_defs.get(slot_id)
+                if sd is None:
+                    continue
+                sw = SlotWidget(slot_id, lbl)
+                sw.clicked.connect(self._on_slot_clicked)
+                sw.remove_requested.connect(self._on_slot_remove)
+                sw.in_use_changed.connect(self._on_in_use_changed)
+                self._slot_widgets[slot_id] = sw
+                row_h.addWidget(sw)
+            row_h.addStretch()
+
+            self._weapon_pair_rows.append(row_w)
+            vbox.addWidget(row_w)
+            row_w.setVisible(i == 1)   # pair 1 always visible; rest shown by belt
+
+    def _build_quick_slots(self, parent_box: QGroupBox) -> None:
+        """Build 4 quick slots in a 2-column grid.
+        Slots 2-4 start hidden; _update_dynamic_slots() reveals them."""
+        grid = QGridLayout(parent_box)
+        grid.setContentsMargins(4, 4, 4, 4)
+        grid.setSpacing(4)
+        self._quick_slot_widgets = []
+
+        for i in range(1, 5):
+            slot_id = f"quick_{i}"
+            sd = self._slot_defs.get(slot_id)
+            if sd is None:
+                continue
+            sw = SlotWidget(slot_id, f"Quick {i}")
+            sw.clicked.connect(self._on_slot_clicked)
+            sw.remove_requested.connect(self._on_slot_remove)
+            sw.in_use_changed.connect(self._on_in_use_changed)
+            self._slot_widgets[slot_id] = sw
+            grid.addWidget(sw, (i - 1) // 2, (i - 1) % 2)
+            self._quick_slot_widgets.append(sw)
+            sw.setVisible(i == 1)   # slot 1 always visible; rest shown by pouch
 
     # ── gear set management ────────────────────────────────────────────────────
 
@@ -867,6 +960,7 @@ class GearWindow(QWidget):
                     sw.set_in_use(self._mgr.get_in_use(gear_name, slot_id))
 
         self._check_constraints()
+        self._update_dynamic_slots()
         self._rebuild_tree()
         self._rebuild_stats()
         self._update_status()
@@ -917,7 +1011,13 @@ class GearWindow(QWidget):
         if not self._current_gear:
             QMessageBox.information(self, "No gear set", "Create a gear set first.")
             return
-        sd = self._slot_defs.get(slot_id)
+
+        # Off-hand weapon slots: pick slot_def dynamically based on main hand
+        if (slot_id.endswith("_off") and slot_id.startswith("weapon")
+                and len(slot_id) > 7 and slot_id[6].isdigit()):
+            sd = self._get_off_slot_def(int(slot_id[6]))
+        else:
+            sd = self._slot_defs.get(slot_id)
         if sd is None:
             return
 
@@ -928,6 +1028,8 @@ class GearWindow(QWidget):
             self._mgr.set_slot(self._current_gear, slot_id, item.id)
             pixmap = self._icons.get(item.attrs.get("IconId", ""), _SLOT_ICON)
             self._slot_widgets[slot_id].set_item(item, pixmap, self._display_name(item))
+            if slot_id in ("belt", "pouch"):
+                self._update_dynamic_slots()
             self._check_constraints()
             self._rebuild_tree()
             self._rebuild_stats()
@@ -939,6 +1041,8 @@ class GearWindow(QWidget):
             return
         self._mgr.clear_slot(self._current_gear, slot_id)
         self._slot_widgets[slot_id].set_item(None, None)
+        if slot_id in ("belt", "pouch"):
+            self._update_dynamic_slots()
         self._check_constraints()
         self._rebuild_tree()
         self._rebuild_stats()
@@ -963,6 +1067,54 @@ class GearWindow(QWidget):
             self._save_btn.setIcon(save_icon(13)),
             self._save_btn.setStyleSheet(""),
         ))
+
+    # ── dynamic slot helpers ──────────────────────────────────────────────────
+
+    def _get_belt_slots(self) -> int:
+        """Return NumberOfQuickSlots from the equipped belt (default 1)."""
+        sw = self._slot_widgets.get("belt")
+        if sw and sw._item:
+            try:
+                return max(1, int(sw._item.attrs.get("NumberOfQuickSlots", "1")))
+            except (ValueError, TypeError):
+                pass
+        return 1
+
+    def _get_pouch_slots(self) -> int:
+        """Return NumberOfQuickSlots from the equipped pouch (default 1)."""
+        sw = self._slot_widgets.get("pouch")
+        if sw and sw._item:
+            try:
+                return max(1, int(sw._item.attrs.get("NumberOfQuickSlots", "1")))
+            except (ValueError, TypeError):
+                pass
+        return 1
+
+    def _update_dynamic_slots(self) -> None:
+        """Show/hide weapon pairs and quick slots based on belt/pouch."""
+        n_weapons = self._get_belt_slots()
+        for i, row_w in enumerate(self._weapon_pair_rows):
+            row_w.setVisible(i < n_weapons)
+
+        n_quick = self._get_pouch_slots()
+        for i, sw in enumerate(self._quick_slot_widgets):
+            sw.setVisible(i < n_quick)
+
+    def _get_off_slot_def(self, pair_num: int) -> _SD:
+        """Return slot_def for the off-hand picker based on main-hand weapon."""
+        main_id = f"weapon{pair_num}_main"
+        main_sw = self._slot_widgets.get(main_id)
+        if main_sw and main_sw._item:
+            item = main_sw._item
+            try:
+                cls = int(item.attrs.get("Class", -1))
+            except (ValueError, TypeError):
+                cls = -1
+            if item.item_type == "MissileWeapon" and cls == 9:          # bow
+                return _OFF_AMMO_SD
+            if item.item_type == "MissileWeapon" and cls in (10, 14, 15):  # crossbow
+                return _OFF_AMMO_SD
+        return _OFF_SHIELD_SD
 
     # ── summary tree ──────────────────────────────────────────────────────────
 
@@ -1061,6 +1213,7 @@ class GearWindow(QWidget):
 
         violations: dict[str, str] = {}
 
+        # ── Armor layer constraints (from equipment_slot.xml) ─────────────────
         for slot_id, constraint in SLOT_CONSTRAINTS.items():
             if slot_id not in filled:
                 continue  # empty slot → no issue regardless of constraint
@@ -1079,6 +1232,39 @@ class GearWindow(QWidget):
                             f"Cannot be worn together with {req_label}"
                         )
                         break
+
+        # ── Weapon pair constraints ───────────────────────────────────────────
+        # bow in main  → off must be ammo (arrows)
+        # xbow in main → off must be ammo (bolts)
+        # ammo in off  → main must be a ranged weapon
+        for pair_num in range(1, 5):
+            main_id = f"weapon{pair_num}_main"
+            off_id  = f"weapon{pair_num}_off"
+            main_sw = self._slot_widgets.get(main_id)
+            off_sw  = self._slot_widgets.get(off_id)
+            if not (off_sw and off_sw._item is not None):
+                continue
+            off_item = off_sw._item
+            if main_sw and main_sw._item:
+                main_item = main_sw._item
+                try:
+                    main_cls = int(main_item.attrs.get("Class", -1))
+                except (ValueError, TypeError):
+                    main_cls = -1
+                if main_item.item_type == "MissileWeapon" and main_cls == 9:
+                    # bow: off must be ammo
+                    if off_item.item_type != "Ammo":
+                        violations[off_id] = "Bow equipped — off hand must hold arrows"
+                elif main_item.item_type == "MissileWeapon" and main_cls in (10, 14, 15):
+                    # crossbow: off must be ammo
+                    if off_item.item_type != "Ammo":
+                        violations[off_id] = "Crossbow equipped — off hand must hold bolts"
+                elif off_item.item_type == "Ammo":
+                    # ammo in off but main is not ranged
+                    violations[off_id] = "Ammo requires a bow or crossbow in main hand"
+            else:
+                # no main weapon — ammo in off hand is still valid (quiver-style)
+                pass
 
         # Apply warning / clear to every slot widget
         for slot_id, sw in self._slot_widgets.items():

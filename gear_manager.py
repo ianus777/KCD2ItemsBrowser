@@ -43,15 +43,46 @@ class GearManager:
             except Exception:
                 self._data = {}
 
+    # Old slot IDs → new slot IDs.  None = remove the slot.
+    # scabbard_left / weapon_bow / weapon_crossbow all map to weapon1_main;
+    # first one found wins (priority: scabbard_left > weapon_bow > weapon_crossbow).
+    _SLOT_RENAME: dict[str, str | None] = {
+        "scabbard_left":   "weapon1_main",
+        "weapon_bow":      "weapon1_main",
+        "weapon_crossbow": "weapon1_main",
+        "weapon_shield":   "weapon1_off",
+        "quick_5":         None,
+        "quick_6":         None,
+    }
+
     @staticmethod
     def _migrate(raw: dict) -> dict:
-        """Upgrade v1 flat format to v2 nested format transparently."""
+        """Upgrade v1 flat format to v2 nested format; rename legacy slot IDs."""
         result = {}
         for name, val in raw.items():
             if isinstance(val, dict) and "slots" in val:
-                result[name] = val          # already v2
+                entry: dict = {"slots": dict(val["slots"]), "in_use": dict(val.get("in_use", {}))}
             else:
-                result[name] = {"slots": dict(val), "in_use": {}}
+                entry = {"slots": dict(val), "in_use": {}}
+
+            # Rename / remove legacy slot IDs
+            new_slots: dict = {}
+            new_in_use: dict = {}
+            for slot_id, item_id in entry["slots"].items():
+                new_id = GearManager._SLOT_RENAME.get(slot_id, slot_id)
+                if new_id is None:
+                    continue          # slot removed
+                if new_id in new_slots:
+                    continue          # first occurrence wins
+                new_slots[new_id] = item_id
+                new_in_use[new_id] = entry["in_use"].get(slot_id, True)
+            # Carry over in_use for slots that were NOT renamed
+            for slot_id, flag in entry["in_use"].items():
+                new_id = GearManager._SLOT_RENAME.get(slot_id, slot_id)
+                if new_id and new_id in new_slots and new_id not in new_in_use:
+                    new_in_use[new_id] = flag
+
+            result[name] = {"slots": new_slots, "in_use": new_in_use}
         return result
 
     def _save(self) -> None:
