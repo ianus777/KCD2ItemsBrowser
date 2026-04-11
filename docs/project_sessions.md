@@ -63,6 +63,48 @@ Designed and built the entire application from scratch:
 9. **`main_window.py`** — `APP_NAME` and `APP_VERSION` imported from `constants.py`; no more hardcoded strings
 10. **Tree group labels** (Head, Torso…) shown in light blue `#6aaacb` bold
 
+## Session: 2026-04-11 (continued) — v1.5.0
+
+### v1.5.0
+1. **Weapon slot redesign** — replaced flat scabbard/bow/crossbow/shield slots with 4 dynamic main|off pairs:
+   - `weapon1_main` … `weapon4_main`: accepts all main-hand weapons (melee classes 1–7, 16 + ranged classes 9, 10, 14, 15)
+   - `weapon1_off` … `weapon4_off`: default = shields; picker switches to Ammo when main is bow or crossbow
+   - Pair rows 2–4 start hidden — revealed by belt's `NumberOfQuickSlots`
+   - Constraint warnings: bow+non-ammo / crossbow+non-ammo / ammo-without-ranged
+2. **MISC group** (new) — standalone Dagger and Torch/Flag slots (quiver removed — arrows/bolts live in off-hand)
+3. **QUICK group** — reduced from 6 to 4 slots; visibility driven by pouch's `NumberOfQuickSlots`
+4. **Inventory groups reorganised** to match official KCD2 player-facing layout (both diagrams):
+   - **HEAD**: Helmet, Coif, Hood, Hat/Cap, Coif cap, Collar, Ring, Necklace
+   - **BODY**: Coat, Chest plate, Chainmail, Gambeson, Shirt, Arm guards, Gloves
+   - **LEGS**: Hose, Leg padding, Cuisses, Boots/Shoes, Spurs
+   - **OTHER**: Belt, Pouch
+   - Left pane: HEAD, BODY, LEGS, OTHER — Right pane: WEAPONS, MISC, QUICK
+5. **All armor layer constraints removed** — no more orange warnings for layering order
+6. **Weapon pair slot alignment fixed** — each pair row now uses `QGridLayout` matching column distribution of all other groups
+7. **Splitter double-click reset** — double-clicking either splitter handle sets the two slot panes to 50/50 width; tree/stats pane stays unchanged
+8. **RPG stats value column** now uses `ResizeToContents` (labels) + `Stretch` (values) instead of hardcoded 78 px — values stay visible at any pane width
+9. **`gear_manager.py` migration map** extended: `scabbard_left`/`weapon_bow`/`weapon_crossbow` → `weapon1_main`, `weapon_shield` → `weapon1_off`, `weapon_quiver`/`quick_5`/`quick_6` dropped
+
+## Session: 2026-04-11 (continued) — weapon slot redesign
+
+### Weapon slot redesign (committed, not yet versioned)
+1. **WEAPONS group** — replaced flat slot layout with 4 dynamic main|off pairs:
+   - `weapon1_main` … `weapon4_main`: accepts all main-hand weapons (melee classes 1–7, 16 + ranged classes 9, 10, 14, 15)
+   - `weapon1_off` … `weapon4_off`: default = shields; picker switches to Ammo when main is bow or crossbow
+   - Pair rows 2–4 start hidden — `_update_dynamic_slots()` reveals them based on belt's `NumberOfQuickSlots`
+2. **MISC group** (new) — standalone Dagger, Torch/Flag, Quiver slots
+3. **QUICK group** — reduced from 6 to 4 slots; slot visibility driven by pouch's `NumberOfQuickSlots` (was always 6)
+4. **Dynamic slot helpers** (new methods on GearWindow):
+   - `_get_belt_slots()` / `_get_pouch_slots()` — read `NumberOfQuickSlots` from equipped belt/pouch
+   - `_update_dynamic_slots()` — called on load, and when belt/pouch slot changes
+   - `_get_off_slot_def(pair_num)` — returns `_OFF_SHIELD_SD` or `_OFF_AMMO_SD` based on main-hand item
+5. **Off-hand picker** — `_on_slot_clicked` detects off-hand slots and opens picker with dynamically chosen slot_def (shields vs ammo)
+6. **Weapon pair constraints** in `_check_constraints()`:
+   - bow + non-ammo off-hand → warning "off hand must hold arrows"
+   - crossbow + non-ammo off-hand → warning "off hand must hold bolts"
+   - ammo off-hand + non-ranged main → warning "requires bow/crossbow in main hand"
+7. **gear_manager.py migration**: `_SLOT_RENAME` dict renames legacy slot IDs on load — `scabbard_left`/`weapon_bow`/`weapon_crossbow` → `weapon1_main`, `weapon_shield` → `weapon1_off`, `quick_5`/`quick_6` removed
+
 ## Session: 2026-04-10 — v1.3.0
 
 ### v1.3.0
