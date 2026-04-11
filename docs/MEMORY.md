@@ -10,7 +10,7 @@
 - Button size convention: 24×24px (sidebars), 26×26px (window headers)
 - On-click feedback: briefly swap icon for "✓" text in green (`#4c4`), restore after 1500ms via `QTimer.singleShot`
 
-- **Current version:** 1.5.0
+- **Current version:** 1.5.1
 - **Key files:** `constants.py` (APP_NAME, APP_VERSION, all PAK paths); `settings.py` (game path, file names, theme — reads/writes settings.ini)
 - **Gear manager v2 format:** `{slots:{}, in_use:{}}` per gear set — auto-migrates v1 and renames legacy slot IDs (scabbard_left→weapon1_main, weapon_shield→weapon1_off, etc.)
 - **Gear window groups:** HEAD / BODY / LEGS / OTHER (left pane) + WEAPONS / MISC / QUICK (right pane) — matches official KCD2 inventory layout

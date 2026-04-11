@@ -7,7 +7,7 @@ User-configurable settings (game path, save filenames, theme) live in settings.i
 
 # ── application ───────────────────────────────────────────────────────────────
 APP_NAME    = "KCD2 Items Browser"
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 
 # ── paths relative to game_dir (from settings.ini) ───────────────────────────
 PAK_TABLES = "Data/Tables.pak"

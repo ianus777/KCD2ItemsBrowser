@@ -63,6 +63,16 @@ Designed and built the entire application from scratch:
 9. **`main_window.py`** — `APP_NAME` and `APP_VERSION` imported from `constants.py`; no more hardcoded strings
 10. **Tree group labels** (Head, Torso…) shown in light blue `#6aaacb` bold
 
+## Session: 2026-04-11 (continued) — v1.5.1
+
+### v1.5.1 — fixes & small additions
+1. **PAK shared file access** (`pak_reader.py` new file) — app now works while the game is running. Used Windows `CreateFileW` with `FILE_SHARE_READ|WRITE|DELETE` so our read-only access is compatible with however the game holds the files open. `data_loader.py` and `icon_cache.py` both updated to use `open_pak()`.
+2. **Main window search fixed** — `setFilterFixedString()` was bypassing our custom `filterAcceptsRow` haystack entirely (only visible table columns were searched). Replaced with `set_search()` + `invalidateFilter()` so all fields are searched: internal name, UUID, localised display name, item type, description, tags.
+3. **Gear slot context menu** — right-clicking an occupied slot now shows **Copy ID** (copies item UUID to clipboard) above the existing **Remove item** entry.
+4. **README rewritten** — prominent first-launch game path instructions; screenshots of main window and gear window added; outdated content removed.
+5. **Warhorse reference images untracked** — `kcd2_clothing_slots.jpg` and `kcd2_slots_structure.jpg` removed from git, kept locally.
+6. **Docs cleanup** — `project_gear_constraints.md` deleted (constraints removed in v1.5.0); `project_overview.md` fully updated to reflect v1.5.0 state.
+
 ## Session: 2026-04-11 (continued) — v1.5.0
 
 ### v1.5.0
