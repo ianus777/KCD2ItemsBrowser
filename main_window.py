@@ -170,9 +170,14 @@ class ItemSortFilterProxy(QSortFilterProxyModel):
         super().__init__(parent)
         self._type_filter: str = ""
         self._source_filter: str = ""
+        self._search: str = ""
         self._quest_only: bool = False
         self.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self.setFilterKeyColumn(-1)  # search all columns
+
+    def set_search(self, text: str) -> None:
+        self._search = text.lower().strip()
+        self.invalidateFilter()
 
     def set_type_filter(self, item_type: str) -> None:
         self._type_filter = item_type
@@ -199,14 +204,12 @@ class ItemSortFilterProxy(QSortFilterProxyModel):
         if self._quest_only and not item.is_quest_item:
             return False
 
-        pattern = self.filterRegularExpression().pattern()
-        if pattern:
-            search = pattern.lower()
+        if self._search:
             haystack = " ".join([
                 item.name, item.id, item.display_name, item.item_type,
                 item.display_info, item.attrs.get("Tags", ""),
             ]).lower()
-            if search not in haystack:
+            if self._search not in haystack:
                 return False
 
         return True
@@ -1202,7 +1205,7 @@ class MainWindow(QMainWindow):
     # ── filter handlers ────────────────────────────────────────────────────────
 
     def _on_search(self, text: str) -> None:
-        self._proxy.setFilterFixedString(text)
+        self._proxy.set_search(text)
         self._update_count()
 
     def _on_type_filter(self, _: int) -> None:
