@@ -29,3 +29,7 @@ dist/
 
 # Claude Code
 .claude/
+
+# Warhorse copyrighted reference images (local use only)
+docs/assets/kcd2_clothing_slots.jpg
+docs/assets/kcd2_slots_structure.jpg
