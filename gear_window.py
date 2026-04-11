@@ -11,10 +11,12 @@ from __future__ import annotations
 from typing import Optional
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QFont, QIcon
+from PyQt6.QtGui import QColor, QFont, QIcon
 from theme import save_icon, plus_icon, rename_icon, delete_icon
 from data_loader import load_translations
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -32,6 +34,8 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSplitter,
+    QTableWidget,
+    QTableWidgetItem,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -245,6 +249,17 @@ _SLOT_W    = 80
 _SLOT_H    = 98
 _SLOT_ICON = 58
 
+# RPG stats shown in the summary table (attr_key, display_label, is_int)
+_RPG_STATS: list[tuple[str, str, bool]] = [
+    ("DefenseStab",     "Def. Stab",   True),
+    ("DefenseSlash",    "Def. Slash",  True),
+    ("DefenseSmash",    "Def. Smash",  True),
+    ("Charisma",        "Charisma",    True),
+    ("Noise",           "Noise",       False),
+    ("Visibility",      "Visibility",  False),
+    ("Conspicuousness", "Conspic.",    False),
+]
+
 
 # ── item compatibility check ──────────────────────────────────────────────────
 
@@ -272,13 +287,56 @@ def _item_fits_slot(item: Item, slot_def: _SD) -> bool:
     return True
 
 
+# ── InUseToggle ───────────────────────────────────────────────────────────────
+
+class _InUseToggle(QLabel):
+    """Tiny clickable ✔/✖ label used as an in-use toggle on slot widgets."""
+
+    toggled = pyqtSignal(bool)
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._checked = True
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._refresh()
+
+    def _refresh(self) -> None:
+        if self._checked:
+            self.setText("✔")
+            self.setStyleSheet(
+                "color: #4c4; background: transparent;"
+                " font-size: 9pt; font-weight: bold;"
+            )
+        else:
+            self.setText("✖")
+            self.setStyleSheet(
+                "color: #c44; background: transparent;"
+                " font-size: 9pt; font-weight: bold;"
+            )
+
+    def isChecked(self) -> bool:
+        return self._checked
+
+    def setChecked(self, value: bool) -> None:
+        self._checked = value
+        self._refresh()
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._checked = not self._checked
+            self._refresh()
+            self.toggled.emit(self._checked)
+        # intentionally not calling super() — prevents event reaching SlotWidget
+
+
 # ── SlotWidget ────────────────────────────────────────────────────────────────
 
 class SlotWidget(QFrame):
     """Single equipment slot cell — clickable, shows icon + label."""
 
-    clicked         = pyqtSignal(str)   # slot_id on left-click
-    remove_requested = pyqtSignal(str)  # slot_id on right-click → remove
+    clicked          = pyqtSignal(str)        # slot_id on left-click
+    remove_requested = pyqtSignal(str)        # slot_id on right-click → remove
+    in_use_changed   = pyqtSignal(str, bool)  # slot_id, new value
 
     def __init__(self, slot_id: str, label: str, parent=None) -> None:
         super().__init__(parent)
@@ -312,6 +370,13 @@ class SlotWidget(QFrame):
         f.setPointSize(7)
         self._text_lbl.setFont(f)
         layout.addWidget(self._text_lbl)
+
+        # "In use" toggle — overlaid on upper-right corner of the icon
+        self._cb = _InUseToggle(self)
+        self._cb.setVisible(False)
+        self._cb.setToolTip("In use — include in RPG stats")
+        self._cb.setGeometry(_SLOT_W - 17, 3, 14, 14)
+        self._cb.toggled.connect(self._on_cb_toggled)
 
     def _refresh_style(self) -> None:
         filled = self._item is not None
@@ -351,6 +416,7 @@ class SlotWidget(QFrame):
             )
             self._text_lbl.setText(self._slot_label)
             self.setToolTip(f"{self._slot_label}  —  click to assign item")
+            self._cb.setVisible(False)
         else:
             self._resolved_name = display_name or item.display_name or item.name
             if pixmap:
@@ -364,7 +430,21 @@ class SlotWidget(QFrame):
                 )
             self._text_lbl.setText(self._resolved_name)
             self.setToolTip(f"{self._slot_label}\n{self._resolved_name}\nRight-click to remove")
+            self._cb.setVisible(True)
         self._refresh_style()
+
+    def set_in_use(self, value: bool) -> None:
+        """Set in-use state without emitting signal (used during load)."""
+        self._cb.blockSignals(True)
+        self._cb.setChecked(value)
+        self._cb.blockSignals(False)
+
+    @property
+    def in_use(self) -> bool:
+        return self._cb.isChecked() if self._item is not None else False
+
+    def _on_cb_toggled(self, checked: bool) -> None:
+        self.in_use_changed.emit(self._slot_id, checked)
 
     def set_warning(self, message: str) -> None:
         """Overlay a warning state (orange border) without clearing the item."""
@@ -469,7 +549,7 @@ class ItemPickerDialog(QDialog):
         self._list.clear()
         for item in self._filtered:
             name = self._resolved(item)
-            lw = QListWidgetItem(f"{name}   [{item.item_type}]")
+            lw = QListWidgetItem(f"{name}   [{item.name}]")
             lw.setData(Qt.ItemDataRole.UserRole, item)
             px = self._icons.get(item.attrs.get("IconId", ""), 32)
             if px:
@@ -613,7 +693,12 @@ class GearWindow(QWidget):
         splitter = QSplitter(Qt.Orientation.Horizontal)
         root.addWidget(splitter, stretch=1)
 
-        # ── Summary tree (left pane) ──────────────────────────────────────────
+        # ── Left pane: summary tree + stats table ────────────────────────────
+        left_widget = QWidget()
+        left_layout = QVBoxLayout(left_widget)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setSpacing(4)
+
         self._tree = QTreeWidget()
         self._tree.setHeaderHidden(True)
         self._tree.setIndentation(14)
@@ -626,14 +711,53 @@ class GearWindow(QWidget):
             }
             QTreeWidget::item {
                 padding: 1px 2px;
-                color: #bbb;
             }
             QTreeWidget::item:selected {
                 background: transparent;
-                color: #bbb;
             }
         """)
-        splitter.addWidget(self._tree)
+        left_layout.addWidget(self._tree, stretch=1)
+
+        stats_lbl = QLabel("RPG Stats  (in-use items)")
+        stats_lbl.setStyleSheet("color: #555; font-size: 7pt; padding-left: 2px;")
+        left_layout.addWidget(stats_lbl)
+
+        _tf = QFont()
+        _tf.setPointSize(8)
+        self._stats_table = QTableWidget(len(_RPG_STATS), 2)
+        self._stats_table.horizontalHeader().setVisible(False)
+        self._stats_table.verticalHeader().setVisible(False)
+        self._stats_table.setEditTriggers(
+            QAbstractItemView.EditTrigger.NoEditTriggers
+        )
+        self._stats_table.setSelectionMode(
+            QAbstractItemView.SelectionMode.NoSelection
+        )
+        self._stats_table.horizontalHeader().setStretchLastSection(True)
+        self._stats_table.horizontalHeader().setMinimumSectionSize(5)
+        self._stats_table.setAlternatingRowColors(True)
+        self._stats_table.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self._stats_table.setColumnWidth(0, 78)
+        for row, (_, label, _is_int) in enumerate(_RPG_STATS):
+            lbl_item = QTableWidgetItem(label)
+            lbl_item.setFont(_tf)
+            lbl_item.setForeground(QColor("#888"))
+            self._stats_table.setItem(row, 0, lbl_item)
+            val_item = QTableWidgetItem("—")
+            val_item.setFont(_tf)
+            val_item.setTextAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
+            self._stats_table.setItem(row, 1, val_item)
+        self._stats_table.resizeRowsToContents()
+        self._stats_table.setFixedHeight(
+            self._stats_table.verticalHeader().length() + 16
+        )
+        left_layout.addWidget(self._stats_table)
+
+        splitter.addWidget(left_widget)
 
         # ── Slot grids (centre + right panes) ────────────────────────────────
         for groups in (_LEFT_GROUPS, _RIGHT_GROUPS):
@@ -691,6 +815,7 @@ class GearWindow(QWidget):
                 sw = SlotWidget(slot_id, label)
                 sw.clicked.connect(self._on_slot_clicked)
                 sw.remove_requested.connect(self._on_slot_remove)
+                sw.in_use_changed.connect(self._on_in_use_changed)
                 self._slot_widgets[slot_id] = sw
                 grid.addWidget(sw, idx // cols, idx % cols)
 
@@ -733,8 +858,17 @@ class GearWindow(QWidget):
                 pixmap = self._icons.get(item.attrs.get("IconId", ""), _SLOT_ICON) if item else None
                 sw.set_item(item, pixmap, self._display_name(item) if item else "")
 
+        # Restore in_use flags after items are loaded
+        if gear_name:
+            for sd in SLOT_DEFS:
+                slot_id = sd[0]
+                sw = self._slot_widgets.get(slot_id)
+                if sw and sw._item is not None:
+                    sw.set_in_use(self._mgr.get_in_use(gear_name, slot_id))
+
         self._check_constraints()
         self._rebuild_tree()
+        self._rebuild_stats()
         self._update_status()
 
     def _new_gear(self) -> None:
@@ -796,6 +930,7 @@ class GearWindow(QWidget):
             self._slot_widgets[slot_id].set_item(item, pixmap, self._display_name(item))
             self._check_constraints()
             self._rebuild_tree()
+            self._rebuild_stats()
             self._update_status()
             self.gear_changed.emit()
 
@@ -806,8 +941,15 @@ class GearWindow(QWidget):
         self._slot_widgets[slot_id].set_item(None, None)
         self._check_constraints()
         self._rebuild_tree()
+        self._rebuild_stats()
         self._update_status()
         self.gear_changed.emit()
+
+    def _on_in_use_changed(self, slot_id: str, value: bool) -> None:
+        if self._current_gear:
+            self._mgr.set_in_use(self._current_gear, slot_id, value)
+        self._rebuild_stats()
+        self._rebuild_tree()
 
     # ── manual save ───────────────────────────────────────────────────────────
 
@@ -831,14 +973,15 @@ class GearWindow(QWidget):
             return
 
         # Group slots by their group label, preserving SLOT_DEFS order
-        by_group: dict[str, list[tuple[str, str]]] = {}  # group → [(slot_label, item_name)]
+        # Each entry: (slot_label, item_name, in_use)
+        by_group: dict[str, list[tuple[str, str, bool]]] = {}
         for sd in SLOT_DEFS:
             slot_id, slot_label, group = sd[0], sd[1], sd[2]
             sw = self._slot_widgets.get(slot_id)
             if sw is None or sw._item is None:
                 continue
             item_name = sw._resolved_name or self._display_name(sw._item)
-            by_group.setdefault(group, []).append((slot_label, item_name))
+            by_group.setdefault(group, []).append((slot_label, item_name, sw.in_use))
 
         bold = QFont()
         bold.setBold(True)
@@ -847,22 +990,54 @@ class GearWindow(QWidget):
         normal = QFont()
         normal.setPointSize(8)
 
+        _dim  = QColor("#555")
+        _bright = QColor("#bbb")
+
         for group in _LEFT_GROUPS + _RIGHT_GROUPS:
             entries = by_group.get(group, [])
             if not entries:
                 continue
             group_item = QTreeWidgetItem([group.capitalize()])
             group_item.setFont(0, bold)
-            group_item.setForeground(0, self._tree.palette().color(
-                self._tree.palette().ColorRole.Mid))
+            group_item.setForeground(0, QColor("#6aaacb"))
             group_item.setFlags(group_item.flags() & ~Qt.ItemFlag.ItemIsSelectable)
-            for slot_label, item_name in entries:
+            for slot_label, item_name, in_use in entries:
                 child = QTreeWidgetItem([item_name])
                 child.setFont(0, normal)
-                child.setToolTip(0, f"{slot_label}: {item_name}")
+                child.setForeground(0, _bright if in_use else _dim)
+                child.setToolTip(0, f"{slot_label}: {item_name}"
+                                    + ("" if in_use else "  [not in use]"))
                 group_item.addChild(child)
             self._tree.addTopLevelItem(group_item)
             group_item.setExpanded(True)
+
+    # ── RPG stats summary ─────────────────────────────────────────────────────
+
+    def _rebuild_stats(self) -> None:
+        """Recompute and display RPG stat totals from all in-use items."""
+        totals = [0.0] * len(_RPG_STATS)
+
+        if self._current_gear:
+            for sd in SLOT_DEFS:
+                sw = self._slot_widgets.get(sd[0])
+                if sw is None or sw._item is None or not sw.in_use:
+                    continue
+                for i, (attr_key, _label, _is_int) in enumerate(_RPG_STATS):
+                    raw = sw._item.attrs.get(attr_key, "")
+                    try:
+                        totals[i] += float(raw) if raw else 0.0
+                    except (ValueError, TypeError):
+                        pass
+
+        for row, (_attr, _label, is_int) in enumerate(_RPG_STATS):
+            val = totals[row]
+            if val == 0.0:
+                text = "—"
+            elif is_int:
+                text = str(int(round(val)))
+            else:
+                text = f"{val:.2f}"
+            self._stats_table.item(row, 1).setText(text)
 
     # ── constraint checking ────────────────────────────────────────────────────
 

@@ -15,8 +15,9 @@ ImageFile.LOAD_TRUNCATED_IMAGES = True
 from PyQt6.QtGui import QImage, QPixmap
 
 import settings as _settings
-ICON_PAK = _settings.game_dir() / "Data" / "IPL_GameData.pak"
-ICON_PREFIX = "Libs/UI/Textures/Icons/Items/"
+from constants import PAK_ICONS, ICON_PREFIX
+
+ICON_PAK = _settings.game_dir() / PAK_ICONS
 
 
 class IconCache:

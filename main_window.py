@@ -63,7 +63,7 @@ from icon_cache import IconCache
 from buff_loader import BuffInfo, load_buffs, format_duration, format_params
 from gear_manager import GearManager
 from gear_window import GearWindow
-
+from constants import APP_NAME, APP_VERSION
 
 # ── attribute → (label, rpg_icon_id) ─────────────────────────────────────────
 # Shown in the Stats section of the detail panel, in this order.
@@ -876,7 +876,7 @@ class GearsSidebar(QWidget):
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("KCD2 Items Browser")
+        self.setWindowTitle(APP_NAME)
         self.resize(1400, 800)
 
         for _icon_name in ("icon.ico", "icon.svg"):
@@ -1060,8 +1060,8 @@ class MainWindow(QMainWindow):
             qt_version = "unknown"
 
         lines = [
-            "<b>KCD2 Items Browser</b>",
-            "Version 1.1.0",
+            f"<b>{APP_NAME}</b>",
+            f"Version {APP_VERSION}",
             "",
             f"<b>Python:</b> {sys.version.split()[0]}",
             f"<b>PyQt6:</b> {qt_version}",
@@ -1072,7 +1072,7 @@ class MainWindow(QMainWindow):
         ]
 
         dlg = QDialog(self)
-        dlg.setWindowTitle("About KCD2 Items Browser")
+        dlg.setWindowTitle(f"About {APP_NAME}")
         dlg.setMinimumWidth(460)
         root = QVBoxLayout(dlg)
         root.setSpacing(6)

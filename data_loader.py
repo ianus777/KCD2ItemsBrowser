@@ -15,33 +15,14 @@ from typing import Optional
 
 # ── paths (resolved from settings.ini at import time) ─────────────────────────
 import settings as _settings
-TABLES_PAK      = _settings.game_dir() / "Data" / "Tables.pak"
-LOCALIZATION_DIR = _settings.game_dir() / "Localization"
+from constants import (
+    PAK_TABLES, LOC_FOLDER, LOC_XML_FILE,
+    LOC_SKIP_PAKS, ITEM_XML_PATHS,
+)
 
-# PAK files to skip in the Localization folder
-SKIP_PAKS = {
-    "english-part0.pak",
-    "english-part1.pak",
-    "english-part2.pak",
-    "english-part3.pak",
-    "IPL_english.pak",
-}
-
-# Localization file to load from each language PAK
-LOC_XML_FILE = "text_ui_items.xml"
-
-# All item XML files inside Tables.pak
-ITEM_XML_PATHS = [
-    "Libs/Tables/item/item.xml",
-    "Libs/Tables/item/item__alchemy.xml",
-    "Libs/Tables/item/item__aux.xml",
-    "Libs/Tables/item/item__dlc.xml",
-    "Libs/Tables/item/item__horse.xml",
-    "Libs/Tables/item/item__reward.xml",
-    "Libs/Tables/item/item__rewards.xml",
-    "Libs/Tables/item/item__system.xml",
-    "Libs/Tables/item/item__unique.xml",
-]
+TABLES_PAK       = _settings.game_dir() / PAK_TABLES
+LOCALIZATION_DIR = _settings.game_dir() / LOC_FOLDER
+SKIP_PAKS        = LOC_SKIP_PAKS   # local alias kept for backward compat
 
 
 @dataclass

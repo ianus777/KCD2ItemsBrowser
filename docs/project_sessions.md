@@ -44,6 +44,25 @@ Designed and built the entire application from scratch:
 10. kcd2ib.spec now tracked in git; icon.svg removed; .gitignore cleaned up
 11. First successful .exe build (54MB, PyInstaller 6.19.0, Python 3.14.3)
 
+## Session: 2026-04-11 — v1.4.0
+
+### v1.4.0
+1. **RPG stats summary** — gear window left pane extended: tree view + stats table below it
+   - 7 rows: Def. Stab / Slash / Smash, Charisma, Noise, Visibility, Conspicuousness
+   - Sums only items marked "in use"; rebuilt on every item assign/remove/toggle
+   - Stats formula researched from `rpg_param.xml`: defense = weighted avg (0.25/slot), noise/visibility/charisma = additive
+2. **"In use" toggle per slot** — `_InUseToggle` widget (✔ green / ✖ red, transparent) overlaid on upper-right corner of each filled slot icon
+   - Persisted in `gears.json` under new `in_use` key per gear set (v2 format, auto-migrates v1)
+   - Non-in-use items shown dimmed (#555) in the summary tree
+3. **Item picker**: bracket now shows internal `Name` (e.g. `torch_weapon`) instead of item type — disambiguates identical display names
+4. **`constants.py`** (new) — single source of truth for `APP_NAME`, `APP_VERSION`, all PAK paths (relative to game root) and all PAK-internal paths
+5. **`settings.py`** — added `[files]` section: `gears_file` and `collections_file` (user-configurable filenames); `load()` now always writes back so new keys appear in `settings.ini` automatically
+6. **`gear_manager.py`** — migrated to v2 JSON format `{slots:{}, in_use:{}}` with transparent v1→v2 migration on load; `gears_file` name read from settings
+7. **`collections_manager.py`** — `collections_file` name read from settings instead of hardcoded
+8. **`data_loader.py` / `icon_cache.py`** — PAK path strings imported from `constants.py`
+9. **`main_window.py`** — `APP_NAME` and `APP_VERSION` imported from `constants.py`; no more hardcoded strings
+10. **Tree group labels** (Head, Torso…) shown in light blue `#6aaacb` bold
+
 ## Session: 2026-04-10 — v1.3.0
 
 ### v1.3.0

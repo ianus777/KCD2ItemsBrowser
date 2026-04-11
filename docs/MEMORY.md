@@ -12,6 +12,10 @@
 
 ## Notes Index
 
+- **Current version:** 1.4.0
+- **Key files:** `constants.py` (APP_NAME, APP_VERSION, all PAK paths); `settings.py` (game path, file names, theme — reads/writes settings.ini)
+- **Gear manager v2 format:** `{slots:{}, in_use:{}}` per gear set — auto-migrates v1
+
 - [Project overview](project_overview.md) — full architecture, file map, features, data model, build notes
 - [Session history](project_sessions.md) — what was built/changed in each session
 - [Localization system](project_localization.md) — why some languages show English text; mod PAKs override translation tables automatically

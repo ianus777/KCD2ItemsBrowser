@@ -27,6 +27,10 @@ DEFAULTS = {
     "app": {
         "default_language": "English",
     },
+    "files": {
+        "gears_file":       "gears.json",
+        "collections_file": "collections.json",
+    },
     "theme": {
         "bg":          "#141414",
         "surface":     "#1c1c1c",
@@ -45,12 +49,11 @@ def _make_default_config() -> configparser.ConfigParser:
 
 
 def load() -> configparser.ConfigParser:
-    """Load settings.ini, creating it with defaults if it doesn't exist."""
+    """Load settings.ini, merging with defaults and writing back any new keys."""
     cfg = _make_default_config()
     if SETTINGS_FILE.exists():
         cfg.read(SETTINGS_FILE, encoding="utf-8")
-    else:
-        save(cfg)
+    save(cfg)   # always write back — adds new sections/keys, preserves existing values
     return cfg
 
 
@@ -74,6 +77,12 @@ def get() -> configparser.ConfigParser:
 
 def game_dir() -> Path:
     return Path(get()["paths"]["game_dir"])
+
+def gears_file() -> Path:
+    return _app_dir() / get()["files"]["gears_file"]
+
+def collections_file() -> Path:
+    return _app_dir() / get()["files"]["collections_file"]
 
 
 def default_language() -> str:

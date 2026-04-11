@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from typing import Dict, List
 
-COLLECTIONS_FILE = Path(__file__).parent / "collections.json"
+import settings as _settings
 
 
 class CollectionsManager:
@@ -16,18 +16,22 @@ class CollectionsManager:
         self._data: Dict[str, List[str]] = {}  # name → list[item_id]
         self._load()
 
+    def _file(self) -> Path:
+        return _settings.collections_file()
+
     # ── persistence ────────────────────────────────────────────────────────────
 
     def _load(self) -> None:
-        if COLLECTIONS_FILE.exists():
+        p = self._file()
+        if p.exists():
             try:
-                with open(COLLECTIONS_FILE, encoding="utf-8") as f:
+                with open(p, encoding="utf-8") as f:
                     self._data = json.load(f)
             except Exception:
                 self._data = {}
 
     def _save(self) -> None:
-        with open(COLLECTIONS_FILE, "w", encoding="utf-8") as f:
+        with open(self._file(), "w", encoding="utf-8") as f:
             json.dump(self._data, f, indent=2, ensure_ascii=False)
 
     def save(self) -> None:
