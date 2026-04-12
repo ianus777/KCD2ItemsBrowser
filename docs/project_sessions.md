@@ -72,6 +72,7 @@ Designed and built the entire application from scratch:
 4. **README rewritten** — prominent first-launch game path instructions; screenshots of main window and gear window added; outdated content removed.
 5. **Warhorse reference images untracked** — `kcd2_clothing_slots.jpg` and `kcd2_slots_structure.jpg` removed from git, kept locally.
 6. **Docs cleanup** — `project_gear_constraints.md` deleted (constraints removed in v1.5.0); `project_overview.md` fully updated to reflect v1.5.0 state.
+7. **About dialog branding** — added *Alchemy Dump* as a clickable link (alchemydump.com); build date (`YYYY-MM-DD HH:MM`) embedded at PyInstaller build time via auto-generated `build_info.py` (gitignored); falls back to "development build" when running from source.
 
 ## Session: 2026-04-11 (continued) — v1.5.0
 
