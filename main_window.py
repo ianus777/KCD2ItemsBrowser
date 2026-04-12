@@ -1062,10 +1062,17 @@ class MainWindow(QMainWindow):
         except Exception:
             qt_version = "unknown"
 
+        try:
+            from build_info import BUILD_DATE as _build_date
+        except ImportError:
+            _build_date = "development build"
+
         lines = [
             f"<b>{APP_NAME}</b>",
             f"Version {APP_VERSION}",
+            f'<a href="https://www.alchemydump.com" style="color:#6aaacb;">Alchemy Dump</a>',
             "",
+            f"<b>Built:</b> {_build_date}",
             f"<b>Python:</b> {sys.version.split()[0]}",
             f"<b>PyQt6:</b> {qt_version}",
             f"<b>Platform:</b> {platform.system()} {platform.release()} ({platform.machine()})",
@@ -1086,6 +1093,7 @@ class MainWindow(QMainWindow):
 
         lbl = QLabel("<br>".join(lines))
         lbl.setTextFormat(Qt.TextFormat.RichText)
+        lbl.setOpenExternalLinks(True)
         lbl.setWordWrap(True)
         top.addWidget(lbl, stretch=1)
 

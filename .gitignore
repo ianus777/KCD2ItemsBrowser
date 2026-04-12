@@ -25,6 +25,7 @@ Thumbs.db
 # PyInstaller
 build/
 dist/
+build_info.py
 
 
 # Claude Code

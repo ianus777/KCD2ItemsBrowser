@@ -1,5 +1,9 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+import datetime
+_build_date = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+with open("build_info.py", "w") as _f:
+    _f.write(f'BUILD_DATE = "{_build_date}"\n')
 
 a = Analysis(
     ['main.py'],
